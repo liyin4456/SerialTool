@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "pages": [
+    {
+      "name": "老化-灯效",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate ledfx paired",
+          "is_hex": false,
+          "comment": "【灯效】配对成功",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate ledfx charging",
+          "is_hex": false,
+          "comment": "【灯效】充电中",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate ledfx error",
+          "is_hex": false,
+          "comment": "【灯效】故障红灯",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate ledfx off",
+          "is_hex": false,
+          "comment": "【灯效】全部熄灭",
+          "delay_ms": 0,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "MODBUS-示例",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "A55A001F00020000FEFF07114953524331323633333030303031373037",
+          "is_hex": true,
+          "comment": "自检向量1（加 MODBUS 校验后帧尾 77 FF）",
+          "delay_ms": 200,
+          "crc": "modbus_crc16",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "A55A001F00020000080000114953524331323633333030303031373037",
+          "is_hex": true,
+          "comment": "自检向量2（加 MODBUS 校验后帧尾 40 09）",
+          "delay_ms": 200,
+          "crc": "modbus_crc16",
+          "expect": "A55A",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": false,
+          "data": "01 03 00 00 00 02",
+          "is_hex": true,
+          "comment": "MODBUS 读保持寄存器（未启用示例）",
+          "delay_ms": 500,
+          "crc": "modbus_crc16",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "变量替换-示例",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "log {date} {time}.{ms} seq={seq}",
+          "is_hex": false,
+          "comment": "演示 {date}{time}{ms}{seq} 占位符",
+          "delay_ms": 100,
+          "crc": "none",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "port": "COM26",
+    "baud": 115200,
+    "bytesize": 8,
+    "parity": "N",
+    "stopbits": 1,
+    "flow": "none",
+    "rts": false,
+    "dtr": false,
+    "show_hex": true,
+    "timestamp": true,
+    "pack_gap_ms": 20,
+    "crc_mode": "none",
+    "crc_lo_first": true
+  }
+}

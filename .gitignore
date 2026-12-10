@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# PyInstaller 中间产物与输出（exe 可按需自行分发）
+.pyi-work/
+dist/
+
+# 运行时数据（用户本地状态，不入库）
+data/config.json
+data/commands.json
+data/logs/
+data/*.tmp
+*.corrupt-*
+.pytest_cache/
+*.bak-*

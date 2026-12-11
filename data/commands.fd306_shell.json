@@ -1,0 +1,1764 @@
+{
+  "version": 1,
+  "pages": [
+    {
+      "name": "LED灯",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate led 0 255",
+          "is_hex": false,
+          "comment": "【LED】红通道PWM255（用法: led <通道0-2> <pwm 0-255>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate led 1 255",
+          "is_hex": false,
+          "comment": "【LED】绿通道PWM255",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate led 2 255",
+          "is_hex": false,
+          "comment": "【LED】蓝通道PWM255",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate led 0 128",
+          "is_hex": false,
+          "comment": "【LED】红通道PWM128",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate led 1 128",
+          "is_hex": false,
+          "comment": "【LED】绿通道PWM128",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate led 2 128",
+          "is_hex": false,
+          "comment": "【LED】蓝通道PWM128",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate led 0 0",
+          "is_hex": false,
+          "comment": "【LED】红通道灭",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "ate led 1 0",
+          "is_hex": false,
+          "comment": "【LED】绿通道灭",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "ate led 2 0",
+          "is_hex": false,
+          "comment": "【LED】蓝通道灭",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 10,
+          "enabled": true,
+          "data": "ate led off",
+          "is_hex": false,
+          "comment": "【LED】全部熄灭（led off）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "马达",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate motor id",
+          "is_hex": false,
+          "comment": "【马达】读ID（motor <id|on [duty]|short <wave 1-3> [count] [duty]|kick [level ms below]|off>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate motor on 37",
+          "is_hex": false,
+          "comment": "【马达】常振100%（on [duty]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate motor on 25",
+          "is_hex": false,
+          "comment": "【马达】常振约50%（duty 25）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate motor off",
+          "is_hex": false,
+          "comment": "【马达】停止",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate motor kick 50 10 40",
+          "is_hex": false,
+          "comment": "【马达】起振参数 kick [level ms below] 50/10/40",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate motor kick 60 2 30",
+          "is_hex": false,
+          "comment": "【马达】起振参数 kick 60/2/30",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate motor short 1 1 100",
+          "is_hex": false,
+          "comment": "【马达】强短振1次（short <wave 1-3> [count] [duty]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "ate motor short 2 3 100",
+          "is_hex": false,
+          "comment": "【马达】中短振3次",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "ate motor short 3 1 80",
+          "is_hex": false,
+          "comment": "【马达】轻短振1次80%",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "触觉马达bmotor",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate bmotor evt power_on",
+          "is_hex": false,
+          "comment": "【bmotor】事件:开机（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate bmotor evt factory_reset",
+          "is_hex": false,
+          "comment": "【bmotor】事件:恢复出厂（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate bmotor evt bind_confirm",
+          "is_hex": false,
+          "comment": "【bmotor】事件:绑定确认（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate bmotor evt bind_success",
+          "is_hex": false,
+          "comment": "【bmotor】事件:绑定成功（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate bmotor evt find",
+          "is_hex": false,
+          "comment": "【bmotor】事件:查找（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate bmotor evt alarm",
+          "is_hex": false,
+          "comment": "【bmotor】事件:闹钟（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate bmotor evt tap",
+          "is_hex": false,
+          "comment": "【bmotor】事件:轻拍（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "ate bmotor evt low10",
+          "is_hex": false,
+          "comment": "【bmotor】事件:低电10%（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "ate bmotor evt low5",
+          "is_hex": false,
+          "comment": "【bmotor】事件:低电5%（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 10,
+          "enabled": true,
+          "data": "ate bmotor evt breath_inhale",
+          "is_hex": false,
+          "comment": "【bmotor】事件:呼吸吸气（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 11,
+          "enabled": true,
+          "data": "ate bmotor evt breath_exhale",
+          "is_hex": false,
+          "comment": "【bmotor】事件:呼吸呼气（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 12,
+          "enabled": true,
+          "data": "ate bmotor evt breath_done",
+          "is_hex": false,
+          "comment": "【bmotor】事件:呼吸完成（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 13,
+          "enabled": true,
+          "data": "ate bmotor evt sedentary",
+          "is_hex": false,
+          "comment": "【bmotor】事件:久坐提醒（evt <name>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 14,
+          "enabled": true,
+          "data": "ate bmotor breath 3000",
+          "is_hex": false,
+          "comment": "【bmotor】呼吸模式3000ms（breath <period_ms> [min_pct] [max_pct]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 15,
+          "enabled": true,
+          "data": "ate bmotor pattern 100 100 3 60 10",
+          "is_hex": false,
+          "comment": "【bmotor】自定义波形（pattern <on> <off> <repeat> <cap> <ramp> [prio]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 16,
+          "enabled": true,
+          "data": "ate bmotor stop",
+          "is_hex": false,
+          "comment": "【bmotor】停止",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 17,
+          "enabled": true,
+          "data": "ate bmotor wait 500",
+          "is_hex": false,
+          "comment": "【bmotor】等待500ms（wait <ms>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 18,
+          "enabled": true,
+          "data": "ate bmotor level 3",
+          "is_hex": false,
+          "comment": "【bmotor】档位3（level <0-3>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 19,
+          "enabled": true,
+          "data": "ate bmotor level 0",
+          "is_hex": false,
+          "comment": "【bmotor】档位0",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 20,
+          "enabled": true,
+          "data": "ate bmotor sleep 0",
+          "is_hex": false,
+          "comment": "【bmotor】睡眠门控关（sleep <0|1>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 21,
+          "enabled": true,
+          "data": "ate bmotor sleep 1",
+          "is_hex": false,
+          "comment": "【bmotor】睡眠门控开",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 22,
+          "enabled": true,
+          "data": "ate bmotor status",
+          "is_hex": false,
+          "comment": "【bmotor】查询状态",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "灯效ledfx",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate ledfx status",
+          "is_hex": false,
+          "comment": "【灯效】事实层状态（ledfx <event|flow on|off|status>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate ledfx power_on",
+          "is_hex": false,
+          "comment": "【灯效】事件:开机灯效",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate ledfx auto_off",
+          "is_hex": false,
+          "comment": "【灯效】事件:自动关机",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate ledfx shipmode",
+          "is_hex": false,
+          "comment": "【灯效】事件:船运提示",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate ledfx factory_reset",
+          "is_hex": false,
+          "comment": "【灯效】事件:恢复出厂",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate ledfx forced_reset",
+          "is_hex": false,
+          "comment": "【灯效】事件:强制复位",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate ledfx pair_confirm",
+          "is_hex": false,
+          "comment": "【灯效】事件:配对确认",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "ate ledfx paired",
+          "is_hex": false,
+          "comment": "【灯效】事件:配对成功",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "ate ledfx pair_fail",
+          "is_hex": false,
+          "comment": "【灯效】事件:配对失败",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 10,
+          "enabled": true,
+          "data": "ate ledfx low_bat_10",
+          "is_hex": false,
+          "comment": "【灯效】事件:低电10%",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 11,
+          "enabled": true,
+          "data": "ate ledfx low_bat_5",
+          "is_hex": false,
+          "comment": "【灯效】事件:低电5%",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 12,
+          "enabled": true,
+          "data": "ate ledfx blink",
+          "is_hex": false,
+          "comment": "【灯效】查询快闪节奏（blink [ticks]，1 tick≈130ms）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 13,
+          "enabled": true,
+          "data": "ate ledfx blink 1",
+          "is_hex": false,
+          "comment": "【灯效】快闪1格(130ms)",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 14,
+          "enabled": true,
+          "data": "ate ledfx blink 2",
+          "is_hex": false,
+          "comment": "【灯效】快闪2格(260ms)",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 15,
+          "enabled": true,
+          "data": "ate ledfx blink 6",
+          "is_hex": false,
+          "comment": "【灯效】快闪6格(780ms)",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 16,
+          "enabled": true,
+          "data": "ate ledfx flow on",
+          "is_hex": false,
+          "comment": "【灯效】开调试流水灯",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 17,
+          "enabled": true,
+          "data": "ate ledfx flow off",
+          "is_hex": false,
+          "comment": "【灯效】关调试流水灯",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "电源充电",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate power reason",
+          "is_hex": false,
+          "comment": "【电源】读关机原因（power [reason|reset|shutdown|standby|shipping|restore]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate power reset",
+          "is_hex": false,
+          "comment": "【电源】复位",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate power shutdown",
+          "is_hex": false,
+          "comment": "【电源】关机",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate power standby",
+          "is_hex": false,
+          "comment": "【电源】待机",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate power shipping",
+          "is_hex": false,
+          "comment": "【电源】船运模式",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate power restore",
+          "is_hex": false,
+          "comment": "【电源】恢复出厂",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate chg status",
+          "is_hex": false,
+          "comment": "【充电】充电器与策略状态（chg <on|off|status>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "ate chg on",
+          "is_hex": false,
+          "comment": "【充电】使能充电",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "ate chg off",
+          "is_hex": false,
+          "comment": "【充电】禁止充电",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 10,
+          "enabled": true,
+          "data": "ate chg_limit",
+          "is_hex": false,
+          "comment": "【充电】读门限与SOC判定",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 11,
+          "enabled": true,
+          "data": "ate chg_limit_set 80 60",
+          "is_hex": false,
+          "comment": "【充电】设门限80/60（chg_limit_set <stop> <rechg>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 12,
+          "enabled": true,
+          "data": "ate batt",
+          "is_hex": false,
+          "comment": "【电池】电压/温度/电量/电流",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 13,
+          "enabled": true,
+          "data": "ate usb",
+          "is_hex": false,
+          "comment": "【USB】插拔状态与检测脚电平",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "温度传感",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate temp",
+          "is_hex": false,
+          "comment": "【温度】单次读4路皮肤温度（temp | temp <interval_s> | temp off）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate temp 2",
+          "is_hex": false,
+          "comment": "【温度】每2秒连续打印",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate temp off",
+          "is_hex": false,
+          "comment": "【温度】停止连续打印",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate ntc",
+          "is_hex": false,
+          "comment": "【NTC】读板温(0.1C)",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate adc all",
+          "is_hex": false,
+          "comment": "【ADC】全部电压阻值（adc [hwid|ntc|all]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate adc hwid",
+          "is_hex": false,
+          "comment": "【ADC】硬件版本ID",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate adc ntc",
+          "is_hex": false,
+          "comment": "【ADC】NTC原始值",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "ate hwver",
+          "is_hex": false,
+          "comment": "【硬件版本】版本号+HW_ID实测电压",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "temp id 0",
+          "is_hex": false,
+          "comment": "【温度diag】通道0 I2C链路+读温（id <ch>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 10,
+          "enabled": true,
+          "data": "temp read 0",
+          "is_hex": false,
+          "comment": "【温度diag】通道0单次读温（read <ch>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 11,
+          "enabled": true,
+          "data": "temp api 0",
+          "is_hex": false,
+          "comment": "【温度diag】通道0走算法API读（api <ch>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "老化age",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate age start 48 00000001",
+          "is_hex": false,
+          "comment": "【老化】开始48轮（start <rounds> <hw_version>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate age status",
+          "is_hex": false,
+          "comment": "【老化】查看状态",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate age rram",
+          "is_hex": false,
+          "comment": "【老化】读RRAM记录",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate age sessions 3",
+          "is_hex": false,
+          "comment": "【老化】已成功次数清零为3（sessions [n]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate age sessions",
+          "is_hex": false,
+          "comment": "【老化】查询成功次数",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate age stop",
+          "is_hex": false,
+          "comment": "【老化】停止",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate age clear",
+          "is_hex": false,
+          "comment": "【老化】清除记录",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "系统杂项",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ate reboot",
+          "is_hex": false,
+          "comment": "【系统】冷复位重启",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ate factory_flag",
+          "is_hex": false,
+          "comment": "【系统】读运行模式标志(0=产测,1=商用)",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ate set_fac_flag 0",
+          "is_hex": false,
+          "comment": "【系统】设为产测模式（set_fac_flag <0|1>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ate set_fac_flag 1",
+          "is_hex": false,
+          "comment": "【系统】设为商用模式",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ate mac",
+          "is_hex": false,
+          "comment": "【蓝牙】读MAC(12 hex 无分隔)",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "ate wdt starve 10",
+          "is_hex": false,
+          "comment": "【看门狗】停喂10秒后复位（wdt starve [seconds]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "ate retreg read 0",
+          "is_hex": false,
+          "comment": "【保持寄存器】读ID0（retreg <read|write> <id> [value]）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "ate retreg write 0 0xA5",
+          "is_hex": false,
+          "comment": "【保持寄存器】写ID0=A5",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "商用app",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "app version",
+          "is_hex": false,
+          "comment": "【商用】固件版本",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "app mode",
+          "is_hex": false,
+          "comment": "【商用】当前运行模式",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "app mac",
+          "is_hex": false,
+          "comment": "【商用】BLE MAC",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "app switch factory",
+          "is_hex": false,
+          "comment": "【商用】切产测模式并重启（switch <factory|commercial>）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "app switch commercial",
+          "is_hex": false,
+          "comment": "【商用】切商用模式并重启",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "故障注入fault",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "fault dump",
+          "is_hex": false,
+          "comment": "【故障】读NOR LittleFS故障转储",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "fault clear",
+          "is_hex": false,
+          "comment": "【故障】清除故障转储",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "fault hard",
+          "is_hex": false,
+          "comment": "【故障】触发hardfault（写0xFFFFFFF0）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "fault stkovf",
+          "is_hex": false,
+          "comment": "【故障】触发栈溢出（深递归）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "存储fsapi",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "fsapi help",
+          "is_hex": false,
+          "comment": "【fsapi】列出命令",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "fsapi info",
+          "is_hex": false,
+          "comment": "【fsapi】FS总/已用/未用",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "fsapi mutex",
+          "is_hex": false,
+          "comment": "【fsapi】FSMutex()",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "fsapi mount",
+          "is_hex": false,
+          "comment": "【fsapi】FSMount()",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "fsapi unmount",
+          "is_hex": false,
+          "comment": "【fsapi】FSUnmount()（之后FS不可用）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "fsapi stat /log.txt",
+          "is_hex": false,
+          "comment": "【fsapi】FSStat <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "fsapi dir /log.txt",
+          "is_hex": false,
+          "comment": "【fsapi】FSDirExist <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "fsapi file /log.txt",
+          "is_hex": false,
+          "comment": "【fsapi】FSFileExist <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "fsapi create /t.bin",
+          "is_hex": false,
+          "comment": "【fsapi】FSFileCreate <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 10,
+          "enabled": true,
+          "data": "fsapi store /t.bin 0102AABB",
+          "is_hex": false,
+          "comment": "【fsapi】FSFileStore <path> <hex>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 11,
+          "enabled": true,
+          "data": "fsapi append /t.txt hello",
+          "is_hex": false,
+          "comment": "【fsapi】FSFileAppend <path> <text...>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 12,
+          "enabled": true,
+          "data": "fsapi load /t.bin",
+          "is_hex": false,
+          "comment": "【fsapi】FSFileLoad <path> [off] [len]",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 13,
+          "enabled": true,
+          "data": "fsapi trunc /t.bin 16",
+          "is_hex": false,
+          "comment": "【fsapi】FSFileTruncate <path> <size>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 14,
+          "enabled": true,
+          "data": "fsapi pwrite /t.bin 0 55AA",
+          "is_hex": false,
+          "comment": "【fsapi】FSFilePWrite <path> <ofs> <hex>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 15,
+          "enabled": true,
+          "data": "fsapi pread /t.bin 0 16",
+          "is_hex": false,
+          "comment": "【fsapi】FSFilePRead <path> <ofs> <len>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 16,
+          "enabled": true,
+          "data": "fsapi seek /t.bin 0 0 4142",
+          "is_hex": false,
+          "comment": "【fsapi】FSFileSeek <path> <ofs> <whence> <hex>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 17,
+          "enabled": true,
+          "data": "fsapi flush /t.bin 4142",
+          "is_hex": false,
+          "comment": "【fsapi】open+write+FSFileFlush+close",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 18,
+          "enabled": true,
+          "data": "fsapi mkdir /d",
+          "is_hex": false,
+          "comment": "【fsapi】FSDirMkdir <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 19,
+          "enabled": true,
+          "data": "fsapi rmdir /d",
+          "is_hex": false,
+          "comment": "【fsapi】FSDirRemove <path>（递归）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 20,
+          "enabled": true,
+          "data": "fsapi unlink /t.bin",
+          "is_hex": false,
+          "comment": "【fsapi】FSUnlink <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 21,
+          "enabled": true,
+          "data": "fsapi rename /a.txt /b.txt",
+          "is_hex": false,
+          "comment": "【fsapi】FSRename <old> <new>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 22,
+          "enabled": true,
+          "data": "fsapi ls",
+          "is_hex": false,
+          "comment": "【fsapi】FSDirScanExcludeChildDir [path]",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 23,
+          "enabled": true,
+          "data": "fsapi lsr",
+          "is_hex": false,
+          "comment": "【fsapi】FSDirScan [path]（递归）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 24,
+          "enabled": true,
+          "data": "fsapi format",
+          "is_hex": false,
+          "comment": "【fsapi】FSFormat（dry-run 警告）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 25,
+          "enabled": true,
+          "data": "fsapi format_now",
+          "is_hex": false,
+          "comment": "【fsapi】FSFormat（破坏性！）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 26,
+          "enabled": true,
+          "data": "fsapi test",
+          "is_hex": false,
+          "comment": "【fsapi】跑完整测试序列",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "存储fsapp",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "fsapp help",
+          "is_hex": false,
+          "comment": "【fsapp】列出命令",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "fsapp info",
+          "is_hex": false,
+          "comment": "【fsapp】目录/文件存在性+大小（只读）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "fsapp mutex",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsCreateMutex",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "fsapp mount",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsMount（失败自动格式化）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "fsapp init",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsInit [0|1]（1=格式化）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "fsapp init 1",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsInit 格式化模式",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "fsapp format_now",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsFormat（破坏性）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "fsapp path /d",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsCreateDir <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 9,
+          "enabled": true,
+          "data": "fsapp file /t.bin",
+          "is_hex": false,
+          "comment": "【fsapp】文件生命周期 <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 10,
+          "enabled": true,
+          "data": "fsapp scan /",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsScanDir + 统计 <path>",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 11,
+          "enabled": true,
+          "data": "fsapp dirinit",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsDirInit",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 12,
+          "enabled": true,
+          "data": "fsapp date",
+          "is_hex": false,
+          "comment": "【fsapp】日期辅助（操作 /FD306）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 13,
+          "enabled": true,
+          "data": "fsapp factory_now",
+          "is_hex": false,
+          "comment": "【fsapp】AppFsFactoryReset（删除用户数据）",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 14,
+          "enabled": true,
+          "data": "fsapp test",
+          "is_hex": false,
+          "comment": "【fsapp】跑完整测试序列",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    },
+    {
+      "name": "传感器PPG-IMU",
+      "rows": [
+        {
+          "idx": 1,
+          "enabled": true,
+          "data": "ppg open",
+          "is_hex": false,
+          "comment": "【PPG】打开",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 2,
+          "enabled": true,
+          "data": "ppg close",
+          "is_hex": false,
+          "comment": "【PPG】关闭",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 3,
+          "enabled": true,
+          "data": "ppg id",
+          "is_hex": false,
+          "comment": "【PPG】读芯片ID",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 4,
+          "enabled": true,
+          "data": "ppg set_mode",
+          "is_hex": false,
+          "comment": "【PPG】设置模式",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 5,
+          "enabled": true,
+          "data": "ppg get_result",
+          "is_hex": false,
+          "comment": "【PPG】取结果",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 6,
+          "enabled": true,
+          "data": "imu id",
+          "is_hex": false,
+          "comment": "【IMU】验证SPI链路",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 7,
+          "enabled": true,
+          "data": "imu read",
+          "is_hex": false,
+          "comment": "【IMU】读一帧6轴",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        },
+        {
+          "idx": 8,
+          "enabled": true,
+          "data": "nand id",
+          "is_hex": false,
+          "comment": "【NAND】读厂商/器件ID+Feature",
+          "delay_ms": 1000,
+          "crc": "inherit",
+          "expect": "",
+          "expect_timeout_ms": 1000
+        }
+      ]
+    }
+  ]
+}

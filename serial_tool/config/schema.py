@@ -8,6 +8,7 @@ __all__ = [
     "DisplayCfg",
     "SendCfg",
     "WindowCfg",
+    "AppearanceCfg",
     "RowData",
     "PageData",
     "AppSettings",
@@ -68,7 +69,20 @@ class WindowCfg:
     y: int = 60
     w: int = 1280
     h: int = 800
-    splitter_ratio: float = 0.62  # 左侧接收区占比
+    splitter_ratio: float = 0.55  # 左侧收发记录占比
+    stacked_ratio: float = 0.48
+    maximized: bool = False
+    command_columns: str = "auto"
+    show_empty_command_rows: bool = False
+
+
+@dataclass
+class AppearanceCfg:
+    theme: str = "system"     # system / light / dark
+    layout: str = "split"     # split / stacked / console
+    console_font_size: int = 10
+    wrap_lines: bool = False
+    auto_scroll: bool = True
 
 
 @dataclass
@@ -89,8 +103,9 @@ class RowData:
 
 @dataclass
 class PageData:
-    name: str = "页签1"
+    name: str = "命令组 1"
     rows: list[RowData] = field(default_factory=list)
+    default_hex: bool = False
 
 
 @dataclass
@@ -102,6 +117,7 @@ class AppSettings:
     window: WindowCfg = field(default_factory=WindowCfg)
     commands_file: str = "commands.json"
     current_page: int = 0
+    appearance: AppearanceCfg = field(default_factory=AppearanceCfg)
 
     def to_dict(self) -> dict:
         return asdict(self)

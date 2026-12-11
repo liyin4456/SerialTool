@@ -13,8 +13,8 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QColorDialog,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QVBoxLayout,
@@ -37,16 +39,19 @@ from PySide6.QtWidgets import (
 )
 
 from serial_tool import __version__
-from serial_tool.config.schema import AppSettings
+from serial_tool.config.schema import AppSettings, DisplayCfg
 from serial_tool.config.settings import SettingsStore
 from serial_tool.core import checksum
-from serial_tool.core.framing import Packetizer, bytes_to_hex, parse_ascii, parse_hex
+from serial_tool.core.framing import Packetizer, parse_ascii, parse_hex
 from serial_tool.core.logwriter import LogWriter
 from serial_tool.core.scheduler import RunConfig, Scheduler, SendItem
 from serial_tool.core.transport import SerialTransport, TransportError, list_ports
-from serial_tool.ui.multi_send import MultiSendPanel
+from serial_tool.ui.appearance import apply_theme, label
+from serial_tool.ui.multi_send import CommandLocation, MultiSendPanel
 from serial_tool.ui.rx_view import RxView
 from serial_tool.ui.send_panel import SendPanel
+from serial_tool.ui.serial_bar import BAUD_ITEMS, SerialBar
+from serial_tool.ui.widgets.appearance_dialog import LAYOUTS, THEMES, AppearanceDialog
 from serial_tool.ui.widgets.baseconv_dialog import BaseConvertDialog
 from serial_tool.ui.widgets.bauderr_dialog import BaudErrorDialog
 from serial_tool.ui.widgets.crc_dialog import CrcCalculatorDialog
@@ -63,6 +68,14 @@ class MainWindow(QMainWindow):
         self.store = SettingsStore(self._base_dir / "data")
         self.settings: AppSettings = self.store.load_settings()
         self._commands = self.store.load_commands()
+        appearance = self.settings.appearance
+        if appearance.theme not in {key for _, key in THEMES}:
+            appearance.theme = "system"
+        if appearance.layout not in {key for _, key in LAYOUTS}:
+            appearance.layout = "split"
+        appearance.console_font_size = max(8, min(24, appearance.console_font_size))
+        self._layout_mode = ""
+        self._theme = apply_theme(appearance.theme)
 
         self.transport = SerialTransport()
         self.transport.on_error = lambda msg: self._ui_events.put(("port_error", msg))
@@ -85,9 +98,11 @@ class MainWindow(QMainWindow):
         self._raw_log: list[tuple[float, str, bytes]] = []
         self._tx_bytes = 0
         self._rx_bytes = 0
-        self._run_mapping: list[tuple[int, int]] = []
+        self._run_mapping: list[CommandLocation] = []
         self._dirty_commands = False
         self._find_dialog: FindDialog | None = None
+        self._timed_timer = QTimer(self)
+        self._timed_timer.timeout.connect(self._send_manual)
 
         self._build_ui()
         self._build_menus()
@@ -95,6 +110,9 @@ class MainWindow(QMainWindow):
         self._restore_geometry()
         self._apply_settings_to_ui()
         self._load_commands_to_panel()
+        self._apply_appearance()
+        self.multi_panel.set_theme(self._theme)
+        QApplication.styleHints().colorSchemeChanged.connect(self._on_system_theme_changed)
 
         self._drain_timer = QTimer(self)
         self._drain_timer.setInterval(20)  # 显示刷新节流：最快 20ms 合并刷新
@@ -111,15 +129,13 @@ class MainWindow(QMainWindow):
         self._signal_timer.timeout.connect(self._update_status_bar)
         self._signal_timer.start()
 
-        self._timed_timer = QTimer(self)
-        self._timed_timer.timeout.connect(self._send_manual)
-
         self._save_debounce = QTimer(self)
         self._save_debounce.setSingleShot(True)
         self._save_debounce.setInterval(3000)
         self._save_debounce.timeout.connect(self.save_commands)
 
         self.multi_panel.dirty.connect(self._mark_dirty)
+        self.multi_panel.view_changed.connect(self._save_appearance)
         self.multi_panel.run_requested.connect(self._start_batch)
         self.multi_panel.single_requested.connect(self._send_single_item)
         self.multi_panel.stop_requested.connect(self._stop_batch)
@@ -134,6 +150,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _build_ui(self) -> None:
+        self.serial_bar = SerialBar()
         self.rx_view = RxView()
         self.multi_panel = MultiSendPanel()
         self.send_panel = SendPanel()
@@ -141,64 +158,63 @@ class MainWindow(QMainWindow):
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(self.rx_view)
         self.splitter.addWidget(self.multi_panel)
-        self.splitter.setStretchFactor(0, 3)
-        self.splitter.setStretchFactor(1, 2)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(8)
+
+        self._btn_preferences = QPushButton("界面设置…")
+        self._btn_preferences.setMinimumWidth(100)
+        self._btn_preferences.clicked.connect(self._show_appearance_dialog)
+        preferences = QVBoxLayout()
+        preferences.addSpacing(9)
+        preferences.addWidget(self._btn_preferences)
+        preferences.addStretch(1)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(self.serial_bar, 1)
+        top.addLayout(preferences)
 
         central = QWidget()
         lay = QVBoxLayout(central)
-        lay.setContentsMargins(2, 2, 2, 2)
-        lay.setSpacing(2)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(9)
+        lay.addLayout(top)
         lay.addWidget(self.splitter, 1)
         lay.addWidget(self.send_panel)
         self.setCentralWidget(central)
 
-        # 工具条
-        tb = self.addToolBar("工具条")
-        tb.setMovable(False)
-        self._act_clear = QAction("清除窗口", self)
-        self._act_open_file = QAction("打开文件", self)
-        self._act_save_rx = QAction("保存接收数据", self)
-        self._act_stop = QAction("停止发送", self)
-        self._act_save_params = QAction("保存参数", self)
-        for act in (
-            self._act_clear,
-            self._act_open_file,
-            self._act_save_rx,
-            self._act_stop,
-            self._act_save_params,
-        ):
-            tb.addAction(act)
-        self._act_clear.triggered.connect(self._clear_window)
-        self._act_open_file.triggered.connect(self._send_file)
-        self._act_save_rx.triggered.connect(self._save_receive_data)
-        self._act_stop.triggered.connect(self._stop_batch)
-        self._act_save_params.triggered.connect(self.save_all)
-
         # 状态栏
-        self._lbl_counter = QLabel("S:0 R:0")
-        self._lbl_port = QLabel("未连接")
-        self._lbl_signals = QLabel("CTS=0 DSR=0")
-        self._lbl_status = QLabel("就绪")
+        self._lbl_counter = QLabel()
+        self._lbl_counter.setContentsMargins(8, 0, 4, 0)
+        self._lbl_port = label("", "muted")
+        self._lbl_signals = label("", "muted")
+        self._lbl_status = label("", "muted")
+        self._lbl_status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._lbl_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._lbl_status.setContentsMargins(0, 0, 8, 0)
         self.statusBar().addWidget(self._lbl_counter)
         self.statusBar().addWidget(self._lbl_port)
         self.statusBar().addWidget(self._lbl_signals)
-        self.statusBar().addPermanentWidget(self._lbl_status)
+        self.statusBar().addPermanentWidget(self._lbl_status, 1)
 
-        # 发送面板接线
+        bar, rx = self.serial_bar, self.rx_view
+        bar.open_clicked.connect(self._toggle_port)
+        bar.refresh_clicked.connect(self._refresh_ports)
+        bar.chk_rts.toggled.connect(lambda v: self._safe_call(self.transport.set_rts, v))
+        bar.chk_dtr.toggled.connect(lambda v: self._safe_call(self.transport.set_dtr, v))
+        rx.find_button.clicked.connect(self._open_find)
+        rx.clear_button.clicked.connect(self._clear_window)
+        rx.save_button.clicked.connect(self._save_receive_data)
+        rx.format_combo.currentIndexChanged.connect(lambda: self._set_display_mode(rx.format_combo.currentData()))
+        rx.chk_timestamp.toggled.connect(self._on_timestamp_changed)
+        rx.chk_follow.clicked.connect(self._set_auto_scroll)
+        rx.chk_log_file.toggled.connect(self._toggle_log)
+
         sp = self.send_panel
-        sp.open_clicked.connect(self._toggle_port)
-        sp.refresh_clicked.connect(self._refresh_ports)
         sp.send_clicked.connect(self._send_manual)
-        sp.chk_show_hex.toggled.connect(self._on_display_changed)
-        sp.chk_timestamp.toggled.connect(self._on_display_changed)
-        sp.chk_log_file.toggled.connect(self._toggle_log)
         sp.chk_timed.toggled.connect(self._toggle_timed_send)
         sp.spin_interval.valueChanged.connect(
             lambda v: self._timed_timer.setInterval(v) if self._timed_timer.isActive() else None
         )
-        sp.spin_gap.valueChanged.connect(self._on_gap_changed)
-        sp.chk_rts.toggled.connect(lambda v: self._safe_call(self.transport.set_rts, v))
-        sp.chk_dtr.toggled.connect(lambda v: self._safe_call(self.transport.set_dtr, v))
         sp.chk_hex_send.toggled.connect(lambda v: setattr(self.settings.send, "hex_send", v))
         sp.chk_crlf.toggled.connect(lambda v: setattr(self.settings.send, "append_crlf", v))
         sp.btn_ext.setMenu(self._build_ext_menu())
@@ -221,20 +237,25 @@ class MainWindow(QMainWindow):
         m_port = mb.addMenu("通讯端口")
         self._menu_port_list = m_port.addMenu("端口列表")
         m_port.addAction("刷新端口列表", self._refresh_ports)
-        self._act_toggle_port = QAction("打开/关闭串口", self)
+        self._act_toggle_port = QAction("打开串口（F5）", self)
         self._act_toggle_port.triggered.connect(self._toggle_port)
         m_port.addAction(self._act_toggle_port)
+        m_port.addSeparator()
+        m_port.addAction("保存参数与命令表（Ctrl+S）", self.save_all)
+        self._menu_port_list.aboutToShow.connect(self._sync_port_menu)
 
         # 串口设置
         m_serial = mb.addMenu("串口设置")
         self._act_group_baud = QActionGroup(self)
-        sub_baud = m_serial.addMenu("波特率")
-        for baud in (9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1500000, 2000000):
+        self._menu_baud = m_serial.addMenu("波特率")
+        for baud in BAUD_ITEMS:
             act = QAction(str(baud), self, checkable=True)
+            act.setData(baud)
             act.triggered.connect(lambda _=False, b=baud: self._set_baud(b))
             self._act_group_baud.addAction(act)
-            sub_baud.addAction(act)
-        m_serial.addAction("串口参数（数据位/校验/停止位/流控）…", self._show_serial_dialog)
+            self._menu_baud.addAction(act)
+        self._menu_baud.aboutToShow.connect(self._sync_baud_menu)
+        m_serial.addAction("展开串口参数", self.serial_bar.show_parameters)
 
         # 显示
         m_view = mb.addMenu("显示")
@@ -249,7 +270,7 @@ class MainWindow(QMainWindow):
         self._act_disp_ascii.triggered.connect(lambda: self._set_display_mode("ascii"))
         self._act_disp_dual.triggered.connect(lambda: self._set_display_mode("dual"))
         self._act_timestamp = QAction("加时间戳和分包显示", self, checkable=True)
-        self._act_timestamp.triggered.connect(self.send_panel.chk_timestamp.setChecked)
+        self._act_timestamp.triggered.connect(self.rx_view.chk_timestamp.setChecked)
         m_view.addAction(self._act_timestamp)
         sub_enc = m_view.addMenu("编码")
         self._grp_enc = QActionGroup(self)
@@ -262,9 +283,21 @@ class MainWindow(QMainWindow):
         m_view.addAction("发送行颜色…", lambda: self._pick_color("tx"))
         m_view.addAction("接收行颜色…", lambda: self._pick_color("rx"))
         m_view.addAction("最大显示行数…", self._set_max_lines)
+        m_view.addAction("接收分包间隔…", self._set_pack_gap)
+        m_view.addSeparator()
+        layout_menu = m_view.addMenu("工作区布局")
+        self._grp_layout = QActionGroup(self)
+        for text, key in LAYOUTS:
+            action = QAction(text, self, checkable=True)
+            action.setData(key)
+            action.triggered.connect(lambda _=False, mode=key: self._set_layout_mode(mode))
+            self._grp_layout.addAction(action)
+            layout_menu.addAction(action)
+        m_view.addAction("界面设置…", self._show_appearance_dialog)
         m_view.addSeparator()
         m_view.addAction("查找…", self._open_find)
         m_view.addAction("清除窗口", self._clear_window)
+        m_view.addAction("保存接收数据…", self._save_receive_data)
 
         # 发送
         m_send = mb.addMenu("发送")
@@ -273,6 +306,7 @@ class MainWindow(QMainWindow):
         self._act_timed.triggered.connect(self.send_panel.chk_timed.setChecked)
         m_send.addAction(self._act_timed)
         m_send.addAction("文件发送…", self._send_file)
+        m_send.addAction("停止发送（Esc）", self._stop_batch)
         m_send.addSeparator()
         sub_crc = m_send.addMenu("加校验")
         self._grp_crc = QActionGroup(self)
@@ -289,16 +323,16 @@ class MainWindow(QMainWindow):
 
         # 多字符串
         m_multi = mb.addMenu("多字符串")
-        m_multi.addAction("新建页", lambda: self.multi_panel.add_page())
-        m_multi.addAction("整页发送", lambda: self.multi_panel._run(loops=1, scope="page"))
-        m_multi.addAction("全表发送", lambda: self.multi_panel._run(loops=1, scope="all"))
-        m_multi.addAction("循环发送（当前页）", lambda: self.multi_panel._run(
-            loops=self.multi_panel._loops.value(), scope="page"))
+        m_multi.addAction("新建分组", lambda: self.multi_panel.add_page())
+        m_multi.addAction("整组发送", self.multi_panel.run_page)
+        m_multi.addAction("发送全部分组", self.multi_panel.run_all)
+        m_multi.addAction("循环发送（当前组）", self.multi_panel.run_loop)
         m_multi.addAction("停止", self._stop_batch)
+        m_multi.addAction("批量设置…", self.multi_panel.show_execution_settings)
         m_multi.addSeparator()
         m_multi.addAction("导入命令表…", self._import_commands)
         m_multi.addAction("导出全部…", lambda: self._export_commands(all_pages=True))
-        m_multi.addAction("导出当前页…", lambda: self._export_commands(all_pages=False))
+        m_multi.addAction("导出当前组…", lambda: self._export_commands(all_pages=False))
         m_multi.addAction("导出为 txt…", self._export_commands_txt)
 
         # 小工具
@@ -326,9 +360,7 @@ class MainWindow(QMainWindow):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, lambda idx=i - 1: self._switch_tab(idx))
 
     def _switch_tab(self, index: int) -> None:
-        tabs = self.multi_panel._tabs
-        if 0 <= index < tabs.count():
-            tabs.setCurrentIndex(index)
+        self.multi_panel.select_page(index)
 
     # ------------------------------------------------------------------
     # 设置 <-> UI
@@ -336,68 +368,119 @@ class MainWindow(QMainWindow):
 
     def _restore_geometry(self) -> None:
         w = self.settings.window
-        self.setGeometry(w.x, w.y, w.w, w.h)
-        QTimer.singleShot(0, lambda: self.splitter.setSizes(
-            [int(1000 * w.splitter_ratio), int(1000 * (1 - w.splitter_ratio))]
-        ))
+        screen = QApplication.screenAt(QPoint(w.x, w.y)) or QApplication.primaryScreen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            minimum = self.minimumSizeHint()
+            width = min(area.width(), max(minimum.width(), w.w))
+            height = min(area.height(), max(minimum.height(), w.h))
+            x = max(area.left(), min(w.x, area.right() + 1 - width))
+            y = max(area.top(), min(w.y, area.bottom() + 1 - height))
+            self.setGeometry(x, y, width, height)
+        else:
+            self.resize(w.w, w.h)
+        if w.maximized:
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
+
+    def _apply_appearance(self) -> None:
+        appearance = self.settings.appearance
+        self._apply_layout()
+        self.rx_view.set_console_options(
+            appearance.console_font_size, appearance.wrap_lines, appearance.auto_scroll
+        )
+        self.send_panel.set_console_font_size(appearance.console_font_size)
+
+    def _apply_layout(self) -> None:
+        mode = self.settings.appearance.layout
+        if mode == self._layout_mode:
+            return
+        self._capture_splitter_ratio()
+        self._layout_mode = mode
+        self.splitter.setOrientation(
+            Qt.Orientation.Vertical if mode == "stacked" else Qt.Orientation.Horizontal
+        )
+        self.multi_panel.setVisible(mode != "console")
+        if mode != "console":
+            w = self.settings.window
+            ratio = w.stacked_ratio if mode == "stacked" else w.splitter_ratio
+            if not 0.05 <= ratio <= 0.95:
+                ratio = 0.55
+            first = round(1000 * ratio)
+            self.splitter.setSizes([first, 1000 - first])
+        for action in self._grp_layout.actions():
+            action.setChecked(action.data() == mode)
+
+    def _set_layout_mode(self, mode: str) -> None:
+        self.settings.appearance.layout = mode
+        self._apply_layout()
+        self._save_appearance()
+
+    def _set_auto_scroll(self, checked: bool) -> None:
+        self.settings.appearance.auto_scroll = checked
+        self._save_appearance("已开启自动滚动" if checked else "已暂停自动滚动")
+
+    def _show_appearance_dialog(self) -> None:
+        dialog = AppearanceDialog(self.settings.appearance, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            dialog.deleteLater()
+            return
+        previous_theme = self.settings.appearance.theme
+        self.settings.appearance = dialog.values()
+        dialog.deleteLater()
+        self._apply_appearance()
+        if previous_theme != self.settings.appearance.theme:
+            self._update_theme()
+        self._save_appearance()
+
+    def _on_system_theme_changed(self) -> None:
+        if self.settings.appearance.theme == "system":
+            self._update_theme()
+
+    def _update_theme(self) -> None:
+        theme = apply_theme(self.settings.appearance.theme, previous=self._theme)
+        if theme is self._theme:
+            return
+        self._theme = theme
+        self.multi_panel.set_theme(self._theme)
+        self._apply_display()
+
+    def _save_appearance(self, message: str = "界面设置已保存") -> None:
+        try:
+            self._save_settings()
+        except OSError as exc:
+            self._show_status(f"设置保存失败：{exc}")
+        else:
+            self._show_status(message)
 
     def _apply_settings_to_ui(self) -> None:
         s, d, send = self.settings.serial, self.settings.display, self.settings.send
-        sp = self.send_panel
-        sp.baud_combo.setCurrentText(str(s.baud))
-        sp.bytesize_combo.setCurrentText(str(s.bytesize))
-        for i, (_, code) in enumerate([("None", "N"), ("Odd", "O"), ("Even", "E"), ("Mark", "M"), ("Space", "S")]):
-            if code == s.parity:
-                sp.parity_combo.setCurrentIndex(i)
-        for i, (_, value) in enumerate([("1", 1), ("1.5", 1.5), ("2", 2)]):
-            if value == s.stopbits:
-                sp.stopbits_combo.setCurrentIndex(i)
-        for i, (_, code) in enumerate([("None", "none"), ("RTS-CTS", "rtscts"), ("XON-XOFF", "xonxoff")]):
-            if code == s.flow:
-                sp.flow_combo.setCurrentIndex(i)
-        sp.chk_rts.setChecked(s.rts)
-        sp.chk_dtr.setChecked(s.dtr)
-        sp.chk_show_hex.setChecked(d.show_hex)
-        sp.chk_timestamp.setChecked(d.timestamp)
-        sp.chk_log_file.setChecked(False)  # 日志每次启动需手动开启
+        self.serial_bar.apply_config(s)
+        self.multi_panel.apply_execution_settings(send)
+        window = self.settings.window
+        self.multi_panel.apply_table_settings(window.command_columns, window.show_empty_command_rows)
+        rx, sp = self.rx_view, self.send_panel
+        with QSignalBlocker(rx.chk_timestamp):
+            rx.chk_timestamp.setChecked(d.timestamp)
         sp.chk_hex_send.setChecked(send.hex_send)
         sp.chk_crlf.setChecked(send.append_crlf)
-        sp.spin_gap.setValue(d.pack_gap_ms)
         sp.spin_interval.setValue(send.timed_interval_ms)
-        sp.crc_combo.clear()
         for name, display in checksum.display_names():
             sp.crc_combo.addItem(display, name)
-        index = sp.crc_combo.findData(send.crc_mode)
-        sp.crc_combo.setCurrentIndex(index if index >= 0 else 0)
-        sp.crc_combo.setEnabled(send.crc_mode != "none")
-        sp.chk_crc.setChecked(send.crc_mode != "none")
 
-        self._set_display_mode(
-            "dual" if (d.show_hex and d.show_ascii) else ("hex" if d.show_hex else "ascii"),
-            apply=False,
-        )
+        self._set_crc_mode(send.crc_mode)
+        mode = "dual" if d.show_ascii else "hex" if d.show_hex else "ascii"
+        self._set_display_mode(mode)
         for act, key in zip(self._grp_enc.actions(), ("gbk", "utf-8", "ascii")):
             act.setChecked(key == d.encoding)
-        for act in self._grp_crc.actions():
-            act.setChecked(act.data() == send.crc_mode)
         self._act_crc_lo.setChecked(send.crc_lo_first)
-        self._apply_display()
 
         sp.chk_crc.toggled.connect(self._on_crc_toggle)
         sp.crc_combo.currentIndexChanged.connect(self._on_crc_combo)
 
-    def _on_display_changed(self, _value=None) -> None:
-        self.settings.display.show_hex = self.send_panel.chk_show_hex.isChecked()
-        self.settings.display.timestamp = self.send_panel.chk_timestamp.isChecked()
+    def _on_timestamp_changed(self, checked: bool) -> None:
+        self.settings.display.timestamp = checked
         self._apply_display()
-        self._sync_display_actions()
-
-    def _sync_display_actions(self) -> None:
-        d = self.settings.display
-        self._act_disp_hex.setChecked(d.show_hex and not d.show_ascii)
-        self._act_disp_ascii.setChecked(not d.show_hex and not d.show_ascii)
-        self._act_disp_dual.setChecked(d.show_hex and d.show_ascii)
-        self._act_timestamp.setChecked(d.timestamp)
+        self._act_timestamp.setChecked(checked)
 
     def _apply_display(self) -> None:
         d = self.settings.display
@@ -407,65 +490,75 @@ class MainWindow(QMainWindow):
             timestamp=d.timestamp,
             max_lines=d.max_lines,
             encoding=d.encoding,
-            tx_color=d.tx_color,
-            rx_color=d.rx_color,
+            tx_color=self._theme.tx if d.tx_color == DisplayCfg.tx_color else d.tx_color,
+            rx_color=self._theme.rx if d.rx_color == DisplayCfg.rx_color else d.rx_color,
         )
         self.packetizer.gap_ms = d.pack_gap_ms
 
-    def _set_display_mode(self, mode: str, apply: bool = True) -> None:
+    def _set_display_mode(self, mode: str) -> None:
         d = self.settings.display
         d.show_hex = mode in ("hex", "dual")
         d.show_ascii = mode == "dual"
-        self.send_panel.chk_show_hex.setChecked(d.show_hex and not d.show_ascii)
-        if apply:
-            self._apply_display()
-        self._sync_display_actions()
+        combo = self.rx_view.format_combo
+        with QSignalBlocker(combo):
+            combo.setCurrentIndex(combo.findData(mode))
+        self._act_disp_hex.setChecked(mode == "hex")
+        self._act_disp_ascii.setChecked(mode == "ascii")
+        self._act_disp_dual.setChecked(mode == "dual")
+        self._act_timestamp.setChecked(d.timestamp)
+        self._apply_display()
 
     def _set_encoding(self, key: str) -> None:
         self.settings.display.encoding = key
         self._apply_display()
 
     def _set_baud(self, baud: int) -> None:
-        self.settings.serial.baud = baud
-        self.send_panel.baud_combo.setCurrentText(str(baud))
+        self.serial_bar.baud_combo.setCurrentText(str(baud))
+
+    def _sync_baud_menu(self) -> None:
+        baud = self.serial_bar.config().baud
+        for action in self._act_group_baud.actions():
+            action.setChecked(action.data() == baud)
 
     def _set_crc_mode(self, name: str) -> None:
+        sp = self.send_panel
+        index = sp.crc_combo.findData(name)
+        if index < 0:
+            name = "none"
+            index = sp.crc_combo.findData(name)
         self.settings.send.crc_mode = name
-        self.send_panel.chk_crc.setChecked(name != "none")
-        index = self.send_panel.crc_combo.findData(name)
-        if index >= 0:
-            self.send_panel.crc_combo.setCurrentIndex(index)
+        enabled = name != "none"
+        with QSignalBlocker(sp.chk_crc), QSignalBlocker(sp.crc_combo):
+            sp.chk_crc.setChecked(enabled)
+            sp.crc_combo.setCurrentIndex(index)
+        sp.crc_combo.setEnabled(enabled)
+        for action in self._grp_crc.actions():
+            action.setChecked(action.data() == name)
 
     def _on_crc_toggle(self, checked: bool) -> None:
-        if checked:
-            name = self.send_panel.crc_combo.currentData() or "modbus_crc16"
-            if name == "none":
-                name = "modbus_crc16"
-                index = self.send_panel.crc_combo.findData(name)
-                if index >= 0:
-                    self.send_panel.crc_combo.setCurrentIndex(index)
-            self._set_crc_mode(name)
-        else:
-            self._set_crc_mode("none")
-        self.send_panel.crc_combo.setEnabled(checked)
+        self._set_crc_mode("modbus_crc16" if checked else "none")
 
     def _on_crc_combo(self, _index: int) -> None:
-        if self.send_panel.chk_crc.isChecked():
-            name = self.send_panel.crc_combo.currentData() or "none"
-            self.settings.send.crc_mode = name
-            for act in self._grp_crc.actions():
-                act.setChecked(act.data() == name)
+        self._set_crc_mode(self.send_panel.crc_combo.currentData() or "none")
 
     def _set_crc_lo_first(self, checked: bool) -> None:
         self.settings.send.crc_lo_first = checked
 
-    def _on_gap_changed(self, value: int) -> None:
-        self.settings.display.pack_gap_ms = value
-        self.packetizer.gap_ms = value
+    def _set_pack_gap(self) -> None:
+        d = self.settings.display
+        value, ok = QInputDialog.getInt(
+            self, "接收分包间隔", "将接收数据归为新包的空闲时间（ms）", d.pack_gap_ms, 1, 2000
+        )
+        if ok:
+            d.pack_gap_ms = value
+            self.packetizer.gap_ms = value
 
     def _pick_color(self, which: str) -> None:
         d = self.settings.display
-        current = QColor(d.tx_color if which == "tx" else d.rx_color)
+        if which == "tx":
+            current = QColor(self._theme.tx if d.tx_color == DisplayCfg.tx_color else d.tx_color)
+        else:
+            current = QColor(self._theme.rx if d.rx_color == DisplayCfg.rx_color else d.rx_color)
         color = QColorDialog.getColor(current, self, "选择颜色")
         if color.isValid():
             if which == "tx":
@@ -488,53 +581,66 @@ class MainWindow(QMainWindow):
 
     def _refresh_ports(self, auto: bool = False) -> None:
         ports = list_ports()
-        current = self.send_panel.current_port()
         devices = [p[0] for p in ports]
         if auto and devices == getattr(self, "_last_port_devices", None):
             return
         self._last_port_devices = devices
-        self.send_panel.fill_ports(ports, keep=current)
+        current = self.serial_bar.current_port() or self.settings.serial.port
+        self.serial_bar.fill_ports(ports, keep=current)
         self._menu_port_list.clear()
         for device, display in ports:
-            act = QAction(display, self, checkable=True)
-            act.setChecked(device == self.send_panel.current_port())
+            act = self._menu_port_list.addAction(display)
+            act.setCheckable(True)
+            act.setData(device)
             act.triggered.connect(lambda _=False, d=device: self._select_port(d))
-            self._menu_port_list.addAction(act)
+        if not ports:
+            self._menu_port_list.addAction("未检测到串口").setEnabled(False)
+
+    def _sync_port_menu(self) -> None:
+        current = self.serial_bar.current_port()
+        for action in self._menu_port_list.actions():
+            action.setChecked(action.data() == current)
 
     def _select_port(self, device: str) -> None:
-        index = self.send_panel.port_combo.findData(device)
+        combo = self.serial_bar.port_combo
+        index = combo.findData(device)
         if index >= 0:
-            self.send_panel.port_combo.setCurrentIndex(index)
+            combo.setCurrentIndex(index)
 
     def _toggle_port(self) -> None:
         if self.transport.is_open():
             self.transport.close()
             self._flush_rx_tail()
-            self.send_panel.set_open_state(False)
+            self._update_connection_state(False)
             self._show_status("串口已关闭")
-            self._update_status_bar()
             return
-        port = self.send_panel.current_port()
-        if not port:
+        config = self.serial_bar.config()
+        if not config.port:
             QMessageBox.warning(self, "提示", "请先选择串口号。")
             return
         try:
             self.transport.open(
-                port=port,
-                baudrate=self.send_panel.current_baud(),
-                bytesize=int(self.send_panel.bytesize_combo.currentText()),
-                parity=self.send_panel.parity_code(),
-                stopbits=self.send_panel.stopbits_value(),
-                flow=self.send_panel.flow_code(),
-                rts=self.send_panel.chk_rts.isChecked(),
-                dtr=self.send_panel.chk_dtr.isChecked(),
+                port=config.port,
+                baudrate=config.baud,
+                bytesize=config.bytesize,
+                parity=config.parity,
+                stopbits=config.stopbits,
+                flow=config.flow,
+                rts=config.rts,
+                dtr=config.dtr,
             )
         except TransportError as exc:
             QMessageBox.warning(self, "打开失败", str(exc))
             self._show_status(str(exc))
             return
-        self.send_panel.set_open_state(True)
-        self._show_status(f"{port} 已打开")
+        self._update_connection_state(True)
+        self._show_status(f"{config.port} 已打开")
+
+    def _update_connection_state(self, opened: bool) -> None:
+        self.serial_bar.set_open_state(opened)
+        self._menu_port_list.setEnabled(not opened)
+        self._menu_baud.setEnabled(not opened)
+        self._act_toggle_port.setText("关闭串口（F5）" if opened else "打开串口（F5）")
         self._update_status_bar()
 
     def _safe_call(self, fn, *args) -> None:
@@ -544,18 +650,16 @@ class MainWindow(QMainWindow):
             self._show_status(str(exc))
 
     def _update_status_bar(self) -> None:
-        self._lbl_counter.setText(f"S:{self._tx_bytes} R:{self._rx_bytes}")
-        s = self.settings.serial
-        if self.transport.is_open():
-            state = f"{self.transport.port_name} 已打开"
-        else:
-            state = f"{self.send_panel.current_port() or '未选择'} 已关闭"
+        self._update_counters()
+        s = self.serial_bar.config()
         self._lbl_port.setText(
-            f"{state} {self.send_panel.current_baud()}bps,{self.send_panel.bytesize_combo.currentText()},"
-            f"{self.send_panel.stopbits_value()},{self.send_panel.parity_code()},{self.send_panel.flow_code()}"
+            f"{s.baud} bps  ·  {s.bytesize}{s.parity}{s.stopbits:g}"
         )
         sig = self.transport.signals()
         self._lbl_signals.setText(f"CTS={sig['cts']} DSR={sig['dsr']}")
+
+    def _update_counters(self) -> None:
+        self._lbl_counter.setText(f"TX {self._tx_bytes:,} B    RX {self._rx_bytes:,} B")
 
     # ------------------------------------------------------------------
     # 收发
@@ -603,9 +707,10 @@ class MainWindow(QMainWindow):
             self._show_status("串口未打开")
             return
 
+        cfg = self._make_run_config()
+
         def work():
             try:
-                cfg = self._make_run_config()
                 frame = self.scheduler._build_frame(item, 1, cfg)
                 self._send_bytes(frame)
                 self._ui_events.put(("log", f"单条发送：{item.comment or item.text}"))
@@ -694,7 +799,7 @@ class MainWindow(QMainWindow):
             return
         self.save_commands()
         self._run_mapping = list(mapping)
-        self.multi_panel.clear_highlights(self._run_mapping)
+        self.multi_panel.clear_highlights()
         run_cfg = self._make_run_config()
         if cfg is not None:
             run_cfg.loops = cfg.loops
@@ -791,7 +896,7 @@ class MainWindow(QMainWindow):
                 break
             self._handle_event(event)
 
-        self._lbl_counter.setText(f"S:{self._tx_bytes} R:{self._rx_bytes}")
+        self._update_counters()
 
     def _deliver_rx(self, wall: float, data: bytes) -> None:
         self.rx_view.append_packet(wall, "RX", data)
@@ -821,12 +926,11 @@ class MainWindow(QMainWindow):
         elif kind == "log":
             self._show_status(event[1])
         elif kind == "port_error":
-            self.send_panel.set_open_state(False)
+            self._update_connection_state(False)
             QMessageBox.warning(self, "串口异常", event[1])
             self._show_status(event[1])
         elif kind == "port_closed":
-            self.send_panel.set_open_state(False)
-            self._update_status_bar()
+            self._update_connection_state(False)
         elif kind == "progress":
             _, sent, total = event
             self._lbl_status.setText(f"文件发送 {sent}/{total} 字节")
@@ -841,7 +945,7 @@ class MainWindow(QMainWindow):
         self.settings.display.log_enabled = checked
         if checked:
             ok = self.log_writer.open()
-            self.send_panel.chk_log_file.setChecked(ok)
+            self.rx_view.chk_log_file.setChecked(ok)
             self._show_status(f"日志已开启：{self.log_writer.current_path}" if ok else "日志开启失败")
         else:
             self.log_writer.close()
@@ -883,18 +987,44 @@ class MainWindow(QMainWindow):
         self._dirty_commands = False
 
     def save_all(self) -> None:
-        self._capture_window_state()
-        self.store.save_settings(self.settings)
+        self.multi_panel.table.commit_edit()
+        self._save_settings()
         self.save_commands()
         self._show_status("参数与命令表已保存")
 
+    def _save_settings(self) -> None:
+        self._capture_window_state()
+        s = self.serial_bar.config()
+        s.port = s.port or self.settings.serial.port
+        self.settings.serial = s
+        self.settings.current_page = self.multi_panel.current_index
+        send = self.settings.send
+        send.timed_interval_ms = self.send_panel.spin_interval.value()
+        params = self.multi_panel.execution_params()
+        for key in ("loop_gap_ms", "expect_enabled", "expect_timeout_ms", "fail_policy", "retry_max"):
+            setattr(send, key, params[key])
+        self.store.save_settings(self.settings)
+
     def _capture_window_state(self) -> None:
-        geo = self.geometry()
         w = self.settings.window
-        w.x, w.y, w.w, w.h = geo.x(), geo.y(), geo.width(), geo.height()
-        sizes = self.splitter.sizes()
-        total = sum(sizes) or 1
-        w.splitter_ratio = sizes[0] / total
+        w.command_columns = self.multi_panel.table.column_mode
+        w.show_empty_command_rows = self.multi_panel.table.show_empty
+        w.maximized = self.isMaximized()
+        geo = self.normalGeometry() if w.maximized else self.geometry()
+        if geo.isValid():
+            w.x, w.y, w.w, w.h = geo.x(), geo.y(), geo.width(), geo.height()
+        self._capture_splitter_ratio()
+
+    def _capture_splitter_ratio(self) -> None:
+        first, second = self.splitter.sizes()
+        if not first or not second:
+            return
+        ratio = first / (first + second)
+        w = self.settings.window
+        if self._layout_mode == "split":
+            w.splitter_ratio = ratio
+        elif self._layout_mode == "stacked":
+            w.stacked_ratio = ratio
 
     # ------------------------------------------------------------------
     # 命令表导入导出（D11）
@@ -902,6 +1032,7 @@ class MainWindow(QMainWindow):
 
     def _load_commands_to_panel(self) -> None:
         self.multi_panel.load_pages_data(self._commands)
+        self.multi_panel.select_page(self.settings.current_page)
 
     def _import_commands(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "导入命令表", filter="JSON (*.json)")
@@ -914,14 +1045,14 @@ class MainWindow(QMainWindow):
             return
         self.multi_panel.load_pages_data(pages)
         self._mark_dirty()
-        self._show_status(f"已导入 {len(pages)} 页")
+        self._show_status(f"已导入 {len(pages)} 个命令组")
 
     def _export_commands(self, all_pages: bool) -> None:
         path, _ = QFileDialog.getSaveFileName(self, "导出命令表", "commands_export.json", "JSON (*.json)")
         if not path:
             return
         pages = self.multi_panel.to_pages_data()
-        current = self.multi_panel._tabs.currentIndex()
+        current = self.multi_panel.current_index
         self.store.export_pages(pages, path, page_index=None if all_pages else current)
         self._show_status(f"已导出：{path}")
 
@@ -1011,10 +1142,6 @@ class MainWindow(QMainWindow):
             "xorout": int(xorout.text(), 0),
         }
 
-    def _show_serial_dialog(self) -> None:
-        self.send_panel.btn_more.setChecked(True)
-        QMessageBox.information(self, "串口设置", "请在底部「更多串口设置」一行调整数据位/校验/停止位/流控。")
-
     def _show_escape_help(self) -> None:
         QMessageBox.information(
             self,
@@ -1036,7 +1163,7 @@ class MainWindow(QMainWindow):
             "Ctrl+F      查找（Notepad++ 风格）\n"
             "F3/Shift+F3 查找下一个/上一个\n"
             "Esc         停止批量/循环发送\n"
-            "Ctrl+1..9   切换到第 N 页签",
+            "Ctrl+1..9   切换到第 N 个命令组",
         )
 
     def _show_about(self) -> None:
@@ -1052,7 +1179,7 @@ class MainWindow(QMainWindow):
 
     def _show_status(self, message: str) -> None:
         self._lbl_status.setText(message)
-        self.statusBar().showMessage(message, 5000)
+        self._lbl_status.setToolTip(message)
 
     # ------------------------------------------------------------------
     # 退出

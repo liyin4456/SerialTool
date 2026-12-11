@@ -14,6 +14,7 @@ from pathlib import Path
 
 from serial_tool.config.schema import (
     CONFIG_VERSION,
+    AppearanceCfg,
     AppSettings,
     DisplayCfg,
     PageData,
@@ -28,7 +29,7 @@ __all__ = ["SettingsStore", "default_pages"]
 
 def default_pages() -> list[PageData]:
     """默认命令表：一页空白。"""
-    return [PageData(name="页签1", rows=[])]
+    return [PageData()]
 
 
 class SettingsStore:
@@ -153,6 +154,7 @@ class SettingsStore:
             display=build(DisplayCfg, raw.get("display", {})),
             send=build(SendCfg, raw.get("send", {})),
             window=build(WindowCfg, raw.get("window", {})),
+            appearance=build(AppearanceCfg, raw.get("appearance", {})),
             commands_file=str(raw.get("commands_file", "commands.json")),
             current_page=int(raw.get("current_page", 0)),
         )
@@ -160,16 +162,21 @@ class SettingsStore:
 
     def _dict_to_page(self, raw: dict) -> PageData:
         rows = []
+        known = {f.name for f in fields(RowData)}
         for item in raw.get("rows", []):
-            known = {f.name for f in fields(RowData)}
             rows.append(RowData(**{k: v for k, v in item.items() if k in known}))
-        return PageData(name=str(raw.get("name", "页签")), rows=rows)
+        return PageData(
+            name=str(raw.get("name", PageData.name)), rows=rows, default_hex=raw.get("default_hex") is True,
+        )
 
     @staticmethod
     def _page_to_dict(page: PageData) -> dict:
         # 只存有内容的行（第七节）
         rows = [dataclasses.asdict(r) for r in page.rows if not r.is_empty()]
-        return {"name": page.name, "rows": rows}
+        page_data = {"name": page.name, "rows": rows}
+        if page.default_hex:
+            page_data["default_hex"] = True
+        return page_data
 
     # -- JSON IO ----------------------------------------------------------
 

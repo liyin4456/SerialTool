@@ -61,7 +61,7 @@ class FindDialog(QDialog):
         self.btn_count = QPushButton("统计")
         self.btn_close = QPushButton("关闭")
         self.status = QLabel("输入内容后按 Enter 或 F3 查找")
-        self.status.setStyleSheet("color:#555;")
+        self.status.setProperty("role", "muted")
 
         row2 = QHBoxLayout()
         for chk in (self.chk_case, self.chk_word, self.chk_wrap, self.chk_regex, self.chk_highlight):
@@ -249,6 +249,7 @@ class FindDialog(QDialog):
         sel = QTextEdit.ExtraSelection()
         sel.cursor = cursor
         sel.format.setBackground(color)
+        sel.format.setForeground(QColor("#30271A"))
         sel.format.setProperty(QTextFormat.Property.FullWidthSelection, False)
         return sel
 

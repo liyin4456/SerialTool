@@ -35,6 +35,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("SerialTool")
     app.setOrganizationName("SerialTool")
+    app.setStyle("Fusion")
     font = QFont("Microsoft YaHei UI", 9)
     app.setFont(font)
 

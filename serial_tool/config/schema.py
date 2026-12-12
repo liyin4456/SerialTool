@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field
 
 __all__ = [
     "SerialCfg",
+    "RttCfg",
     "DisplayCfg",
     "SendCfg",
     "WindowCfg",
@@ -28,6 +29,19 @@ class SerialCfg:
     flow: str = "none"         # none / rtscts / xonxoff
     rts: bool = False
     dtr: bool = False
+
+
+@dataclass
+class RttCfg:
+    device: str = ""
+    interface: str = "SWD"
+    speed_khz: int = 4000
+    probe_serial: str = ""
+    dll_path: str = ""
+    up_channel: int = 0
+    down_channel: int = 0  # -1 表示只接收
+    block_address: str = ""
+    device_history: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -118,6 +132,8 @@ class AppSettings:
     commands_file: str = "commands.json"
     current_page: int = 0
     appearance: AppearanceCfg = field(default_factory=AppearanceCfg)
+    connection_mode: str = "serial"
+    rtt: RttCfg = field(default_factory=RttCfg)
 
     def to_dict(self) -> dict:
         return asdict(self)

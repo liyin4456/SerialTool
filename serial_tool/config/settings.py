@@ -19,6 +19,7 @@ from serial_tool.config.schema import (
     DisplayCfg,
     PageData,
     RowData,
+    RttCfg,
     SendCfg,
     SerialCfg,
     WindowCfg,
@@ -148,6 +149,13 @@ class SettingsStore:
             except TypeError:
                 return cls()
 
+        rtt_data = raw.get("rtt", {})
+        rtt = build(RttCfg, rtt_data)
+        if isinstance(rtt_data, dict) and "device_history" not in rtt_data and rtt.device.strip():
+            rtt.device_history = [rtt.device.strip()]
+        elif not isinstance(rtt.device_history, list):
+            rtt.device_history = []
+
         settings = AppSettings(
             version=int(raw.get("version", CONFIG_VERSION)),
             serial=build(SerialCfg, raw.get("serial", {})),
@@ -157,6 +165,8 @@ class SettingsStore:
             appearance=build(AppearanceCfg, raw.get("appearance", {})),
             commands_file=str(raw.get("commands_file", "commands.json")),
             current_page=int(raw.get("current_page", 0)),
+            connection_mode="rtt" if raw.get("connection_mode") == "rtt" else "serial",
+            rtt=rtt,
         )
         return settings
 

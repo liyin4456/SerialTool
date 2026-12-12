@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
@@ -103,6 +104,10 @@ def set_role(widget: QWidget, role: str) -> None:
 
 
 def _stylesheet(t: Theme) -> str:
+    resources = Path(__file__).resolve().parent.parent / "resources"
+    mode = "dark" if t is DARK else "light"
+    chevron = (resources / f"chevron-{mode}.png").as_posix()
+    disabled_chevron = (resources / f"chevron-{mode}-disabled.png").as_posix()
     return f"""
         QMainWindow {{ background: {t.canvas}; }}
         QDialog {{ background: {t.surface}; }}
@@ -111,10 +116,13 @@ def _stylesheet(t: Theme) -> str:
             color: {t.text};
         }}
         QMenuBar::item {{ padding: 5px 10px; }}
-        QMenuBar::item:selected, QMenu::item:selected {{
+        QMenu {{ border: 1px solid {t.border}; padding: 4px; }}
+        QMenu::item {{ padding: 5px 27px 5px 24px; border-radius: 3px; }}
+        QMenuBar::item:selected {{
             background: {t.active};
             color: {t.text};
         }}
+        QMenu::item:selected:enabled {{ background: {t.accent}; color: white; }}
         QMenu::item:disabled {{ color: {t.disabled}; }}
         QToolTip {{ color: {t.text}; background: {t.surface}; border: 1px solid {t.border}; }}
         QStatusBar {{ border-top: 1px solid {t.border}; }}
@@ -152,21 +160,51 @@ def _stylesheet(t: Theme) -> str:
         QPushButton[role="primary"]:focus {{ border-color: {t.focus}; }}
         QPushButton[role="danger"]:enabled {{ color: {t.danger}; }}
         QPushButton[compact="true"] {{ padding: 1px 5px; }}
+        QPushButton::menu-indicator {{
+            image: url("{chevron}");
+            subcontrol-origin: padding;
+            subcontrol-position: right center;
+            right: 7px;
+            width: 12px;
+            height: 8px;
+        }}
+        QPushButton::menu-indicator:disabled {{ image: url("{disabled_chevron}"); }}
         QLineEdit, QPlainTextEdit, QComboBox, QSpinBox {{
             background: {t.surface};
             border: 1px solid {t.border};
             border-radius: 5px;
         }}
         QLineEdit, QComboBox, QSpinBox {{ padding: 4px 5px; }}
-        QComboBox QLineEdit {{ border: 0; padding: 0; }}
-        QComboBox {{ combobox-popup: 0; }}
-        QComboBox QAbstractItemView {{
+        QComboBox {{
+            color: {t.text};
+            padding: 4px 34px 4px 8px;
+            combobox-popup: 0;
+        }}
+        QComboBox:disabled {{ color: {t.disabled}; }}
+        QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; }}
+        QComboBox::drop-down {{
+            subcontrol-origin: padding;
+            subcontrol-position: top right;
+            width: 29px;
+            background: {t.subtle};
+            border-left: 1px solid {t.border};
+            border-top-right-radius: 4px;
+            border-bottom-right-radius: 4px;
+        }}
+        QComboBox::drop-down:hover, QComboBox::drop-down:on {{ background: {t.active}; }}
+        QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 8px; }}
+        QComboBox::down-arrow:disabled {{ image: url("{disabled_chevron}"); }}
+        QComboBox QAbstractItemView, QAbstractItemView[completionPopup="true"] {{
             background: {t.surface};
             color: {t.text};
             border: 1px solid {t.border};
-            selection-background-color: {t.active};
-            selection-color: {t.text};
+            selection-background-color: {t.accent};
+            selection-color: white;
             outline: 0;
+        }}
+        QComboBox QAbstractItemView::item, QAbstractItemView[completionPopup="true"]::item {{
+            padding: 4px 7px;
+            min-height: 18px;
         }}
         QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{
             background: {t.subtle};
@@ -183,10 +221,14 @@ def _stylesheet(t: Theme) -> str:
             border: 1px solid {t.border};
             gridline-color: {t.border};
         }}
+        QFrame[commandGrid="true"] {{ background: {t.surface}; border: 1px solid {t.border}; }}
+        QTableView[commandGridPart="true"] {{ border: 0; }}
+        QWidget[commandGridDivider="true"] {{ background: {t.border}; }}
         QHeaderView::section {{
             background: {t.subtle};
             color: {t.muted};
             border: 0;
+            border-right: 1px solid {t.border};
             border-bottom: 1px solid {t.border};
             padding: 4px 5px;
             font-weight: bold;

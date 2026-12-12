@@ -1,7 +1,7 @@
 """主窗口：菜单 / 工具条 / 分栏 / 状态栏 / 快捷键 / 线程对接。
 
 线程模型（硬性约束）：
-- 串口读线程 -> ``transport.rx_queue``；
+- 串口 / RTT 读线程 -> 当前连接的 ``transport.rx_queue``；
 - 调度线程 -> 回调只进 ``_ui_events`` 队列；
 - UI QTimer 20ms 统一刷新：收包显示、回显、日志、应答匹配、执行高亮。
 """
@@ -11,6 +11,7 @@ import datetime as _dt
 import queue
 import threading
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QTimer
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -30,6 +32,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
+    QProgressDialog,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -44,10 +47,12 @@ from serial_tool.config.settings import SettingsStore
 from serial_tool.core import checksum
 from serial_tool.core.framing import Packetizer, parse_ascii, parse_hex
 from serial_tool.core.logwriter import LogWriter
+from serial_tool.core.rtt_transport import JLinkRttTransport, list_rtt_devices
 from serial_tool.core.scheduler import RunConfig, Scheduler, SendItem
-from serial_tool.core.transport import SerialTransport, TransportError, list_ports
+from serial_tool.core.transport import SerialTransport, Transport, TransportError, list_ports
 from serial_tool.ui.appearance import apply_theme, label
 from serial_tool.ui.multi_send import CommandLocation, MultiSendPanel
+from serial_tool.ui.rtt_bar import RttBar
 from serial_tool.ui.rx_view import RxView
 from serial_tool.ui.send_panel import SendPanel
 from serial_tool.ui.serial_bar import BAUD_ITEMS, SerialBar
@@ -58,6 +63,19 @@ from serial_tool.ui.widgets.crc_dialog import CrcCalculatorDialog
 from serial_tool.ui.widgets.find_dialog import FindDialog
 
 MAX_RAW_LOG = 200_000
+CONNECTION_MODES = {"serial": "串口", "rtt": "J-Link RTT"}
+
+
+@dataclass(eq=False)
+class _Connection:
+    transport: Transport
+    name: str
+    stopped: threading.Event = field(default_factory=threading.Event)
+    scheduler: Scheduler = field(init=False)
+    worker: threading.Thread = field(init=False)
+    opened: bool = False
+    send_pending: bool = False
+    file_stop: threading.Event | None = None
 
 
 class MainWindow(QMainWindow):
@@ -77,23 +95,15 @@ class MainWindow(QMainWindow):
         self._layout_mode = ""
         self._theme = apply_theme(appearance.theme)
 
-        self.transport = SerialTransport()
-        self.transport.on_error = lambda msg: self._ui_events.put(("port_error", msg))
-        self.transport.on_closed = lambda msg: self._ui_events.put(("port_closed", msg))
-        self.scheduler = Scheduler(send_fn=self._send_bytes)
-        self.scheduler.on_item_start = lambda idx, item: self._ui_events.put(("item_start", idx))
-        self.scheduler.on_item_done = lambda idx, item, ok, msg: self._ui_events.put(
-            ("item_done", idx, ok, msg)
-        )
-        self.scheduler.on_finished = lambda st: self._ui_events.put(("finished", st))
-        self.scheduler.on_log = lambda msg: self._ui_events.put(("log", msg))
-
+        self._connection: _Connection | None = None
+        self._connection_locks = {mode: threading.Lock() for mode in CONNECTION_MODES}
+        self._file_progress: QProgressDialog | None = None
         self._ui_events: queue.Queue = queue.Queue()
         self._tx_events: queue.Queue = queue.Queue()
         self.packetizer = Packetizer(self.settings.display.pack_gap_ms)
         self.log_writer = LogWriter(
             self._base_dir / "data" / self.settings.display.log_dir,
-            on_error=lambda msg: self._ui_events.put(("log", msg)),
+            on_error=lambda msg: self._ui_events.put((None, "log", msg)),
         )
         self._raw_log: list[tuple[float, str, bytes]] = []
         self._tx_bytes = 0
@@ -102,13 +112,14 @@ class MainWindow(QMainWindow):
         self._dirty_commands = False
         self._find_dialog: FindDialog | None = None
         self._timed_timer = QTimer(self)
-        self._timed_timer.timeout.connect(self._send_manual)
+        self._timed_timer.timeout.connect(lambda: self._send_manual(timed=True))
 
         self._build_ui()
         self._build_menus()
         self._build_shortcuts()
-        self._restore_geometry()
         self._apply_settings_to_ui()
+        self._present_connection_mode()
+        self._restore_geometry()
         self._load_commands_to_panel()
         self._apply_appearance()
         self.multi_panel.set_theme(self._theme)
@@ -151,6 +162,24 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         self.serial_bar = SerialBar()
+        self.rtt_bar = RttBar()
+        self._mode_combo = QComboBox()
+        self._mode_combo.setAccessibleName("连接方式")
+        self._mode_combo.setToolTip("切换串口或 J-Link RTT")
+        self._mode_combo.setMinimumWidth(105)
+        for mode, title in CONNECTION_MODES.items():
+            self._mode_combo.addItem(title, mode)
+        self._mode_combo.currentIndexChanged.connect(
+            lambda: self._set_connection_mode(self._mode_combo.currentData())
+        )
+        connection_box = QFrame()
+        connection_box.setProperty("panel", True)
+        connection_row = QHBoxLayout(connection_box)
+        connection_row.setContentsMargins(12, 9, 12, 9)
+        connection_row.setSpacing(9)
+        connection_row.addWidget(self._mode_combo, 0, Qt.AlignmentFlag.AlignTop)
+        connection_row.addWidget(self.serial_bar, 1)
+        connection_row.addWidget(self.rtt_bar, 1)
         self.rx_view = RxView()
         self.multi_panel = MultiSendPanel()
         self.send_panel = SendPanel()
@@ -170,7 +199,7 @@ class MainWindow(QMainWindow):
         preferences.addStretch(1)
         top = QHBoxLayout()
         top.setSpacing(8)
-        top.addWidget(self.serial_bar, 1)
+        top.addWidget(connection_box, 1)
         top.addLayout(preferences)
 
         central = QWidget()
@@ -197,10 +226,13 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self._lbl_status, 1)
 
         bar, rx = self.serial_bar, self.rx_view
-        bar.open_clicked.connect(self._toggle_port)
+        bar.open_clicked.connect(self._toggle_connection)
+        self.rtt_bar.open_clicked.connect(self._toggle_connection)
+        self.rtt_bar.settings_changed.connect(lambda: self._save_appearance("RTT 参数已保存"))
+        self.rtt_bar.device_catalog_requested.connect(self._load_rtt_devices)
         bar.refresh_clicked.connect(self._refresh_ports)
-        bar.chk_rts.toggled.connect(lambda v: self._safe_call(self.transport.set_rts, v))
-        bar.chk_dtr.toggled.connect(lambda v: self._safe_call(self.transport.set_dtr, v))
+        bar.chk_rts.toggled.connect(lambda v: self._set_serial_line("set_rts", v))
+        bar.chk_dtr.toggled.connect(lambda v: self._set_serial_line("set_dtr", v))
         rx.find_button.clicked.connect(self._open_find)
         rx.clear_button.clicked.connect(self._clear_window)
         rx.save_button.clicked.connect(self._save_receive_data)
@@ -233,21 +265,30 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         mb = self.menuBar()
 
-        # 通讯端口
-        m_port = mb.addMenu("通讯端口")
+        m_port = mb.addMenu("连接")
+        modes = QActionGroup(self)
+        self._mode_actions = {}
+        for mode, title in CONNECTION_MODES.items():
+            action = m_port.addAction(title)
+            action.setCheckable(True)
+            action.triggered.connect(lambda _=False, selected=mode: self._set_connection_mode(selected))
+            modes.addAction(action)
+            self._mode_actions[mode] = action
+        m_port.addSeparator()
         self._menu_port_list = m_port.addMenu("端口列表")
-        m_port.addAction("刷新端口列表", self._refresh_ports)
+        self._act_refresh_ports = m_port.addAction("刷新端口列表", self._refresh_ports)
+        self._act_rtt_settings = m_port.addAction("RTT 参数…", self.rtt_bar.show_parameters)
         self._act_toggle_port = QAction("打开串口（F5）", self)
-        self._act_toggle_port.triggered.connect(self._toggle_port)
+        self._act_toggle_port.triggered.connect(self._toggle_connection)
         m_port.addAction(self._act_toggle_port)
         m_port.addSeparator()
         m_port.addAction("保存参数与命令表（Ctrl+S）", self.save_all)
         self._menu_port_list.aboutToShow.connect(self._sync_port_menu)
 
         # 串口设置
-        m_serial = mb.addMenu("串口设置")
+        self._menu_serial = mb.addMenu("串口设置")
         self._act_group_baud = QActionGroup(self)
-        self._menu_baud = m_serial.addMenu("波特率")
+        self._menu_baud = self._menu_serial.addMenu("波特率")
         for baud in BAUD_ITEMS:
             act = QAction(str(baud), self, checkable=True)
             act.setData(baud)
@@ -255,7 +296,7 @@ class MainWindow(QMainWindow):
             self._act_group_baud.addAction(act)
             self._menu_baud.addAction(act)
         self._menu_baud.aboutToShow.connect(self._sync_baud_menu)
-        m_serial.addAction("展开串口参数", self.serial_bar.show_parameters)
+        self._menu_serial.addAction("展开串口参数", self.serial_bar.show_parameters)
 
         # 显示
         m_view = mb.addMenu("显示")
@@ -349,7 +390,7 @@ class MainWindow(QMainWindow):
     def _build_shortcuts(self) -> None:
         QShortcut(QKeySequence("Ctrl+Return"), self, self._send_manual)
         QShortcut(QKeySequence("Ctrl+Enter"), self, self._send_manual)
-        QShortcut(QKeySequence("F5"), self, self._toggle_port)
+        QShortcut(QKeySequence("F5"), self, self._toggle_connection)
         QShortcut(QKeySequence("Ctrl+L"), self, self._clear_window)
         QShortcut(QKeySequence("Ctrl+S"), self, self.save_all)
         QShortcut(QKeySequence("Ctrl+F"), self, self._open_find)
@@ -455,6 +496,7 @@ class MainWindow(QMainWindow):
     def _apply_settings_to_ui(self) -> None:
         s, d, send = self.settings.serial, self.settings.display, self.settings.send
         self.serial_bar.apply_config(s)
+        self.rtt_bar.apply_config(self.settings.rtt)
         self.multi_panel.apply_execution_settings(send)
         window = self.settings.window
         self.multi_panel.apply_table_settings(window.command_columns, window.show_empty_command_rows)
@@ -576,10 +618,12 @@ class MainWindow(QMainWindow):
             self._apply_display()
 
     # ------------------------------------------------------------------
-    # 串口连接（A1–A5）
+    # 串口 / RTT 连接
     # ------------------------------------------------------------------
 
     def _refresh_ports(self, auto: bool = False) -> None:
+        if self.settings.connection_mode != "serial" or self._connection is not None:
+            return
         ports = list_ports()
         devices = [p[0] for p in ports]
         if auto and devices == getattr(self, "_last_port_devices", None):
@@ -607,56 +651,165 @@ class MainWindow(QMainWindow):
         if index >= 0:
             combo.setCurrentIndex(index)
 
-    def _toggle_port(self) -> None:
-        if self.transport.is_open():
-            self.transport.close()
-            self._flush_rx_tail()
-            self._update_connection_state(False)
-            self._show_status("串口已关闭")
+    def _set_connection_mode(self, mode: str) -> None:
+        if mode not in CONNECTION_MODES or mode == self.settings.connection_mode:
             return
-        config = self.serial_bar.config()
-        if not config.port:
-            QMessageBox.warning(self, "提示", "请先选择串口号。")
-            return
-        try:
-            self.transport.open(
-                port=config.port,
-                baudrate=config.baud,
-                bytesize=config.bytesize,
-                parity=config.parity,
-                stopbits=config.stopbits,
-                flow=config.flow,
-                rts=config.rts,
-                dtr=config.dtr,
-            )
-        except TransportError as exc:
-            QMessageBox.warning(self, "打开失败", str(exc))
-            self._show_status(str(exc))
-            return
-        self._update_connection_state(True)
-        self._show_status(f"{config.port} 已打开")
+        self._disconnect()
+        self.settings.connection_mode = mode
+        self._present_connection_mode()
+        self._refresh_ports()
+        self._save_appearance(f"已切换到 {CONNECTION_MODES[mode]}，按 F5 连接")
 
-    def _update_connection_state(self, opened: bool) -> None:
-        self.serial_bar.set_open_state(opened)
-        self._menu_port_list.setEnabled(not opened)
-        self._menu_baud.setEnabled(not opened)
-        self._act_toggle_port.setText("关闭串口（F5）" if opened else "打开串口（F5）")
+    def _present_connection_mode(self) -> None:
+        mode = self.settings.connection_mode
+        with QSignalBlocker(self._mode_combo):
+            self._mode_combo.setCurrentIndex(self._mode_combo.findData(mode))
+        self._mode_actions[mode].setChecked(True)
+        self.serial_bar.setVisible(mode == "serial")
+        self.rtt_bar.setVisible(mode == "rtt")
+        if mode == "rtt":
+            self.rtt_bar.load_device_catalog()
+        self._update_connection_state()
+
+    def _load_rtt_devices(self, dll_path: str) -> None:
+        lock = self._connection_locks["rtt"]
+        events = self._ui_events
+
+        def load() -> None:
+            try:
+                with lock:
+                    names = list_rtt_devices(dll_path)
+            except Exception:
+                names = []
+            events.put((None, "rtt_devices", dll_path, names))
+
+        threading.Thread(target=load, name="rtt-device-catalog", daemon=True).start()
+
+    def _toggle_connection(self) -> None:
+        if self._connection is not None:
+            opening = not self._connection.opened
+            name = self._connection.name
+            self._disconnect()
+            self._show_status(f"已取消连接 {name}" if opening else f"{name} 已断开")
+            return
+
+        mode = self.settings.connection_mode
+        if mode == "rtt":
+            config = self.rtt_bar.config()
+            if not config.device:
+                self._show_status("请在顶部填写 J-Link 目标芯片名称")
+                self.rtt_bar.device.setFocus()
+                return
+            transport = JLinkRttTransport()
+            name = f"RTT · {config.device}"
+            options = {"config": config}
+        else:
+            serial = self.serial_bar.config()
+            if not serial.port:
+                self._show_status("请先选择串口号")
+                return
+            transport = SerialTransport()
+            name = serial.port
+            options = dict(
+                port=serial.port, baudrate=serial.baud, bytesize=serial.bytesize, parity=serial.parity,
+                stopbits=serial.stopbits, flow=serial.flow, rts=serial.rts, dtr=serial.dtr,
+            )
+
+        connection = _Connection(transport, name)
+        connection.scheduler = scheduler = Scheduler(send_fn=lambda data: self._send_bytes(connection, data))
+        events = self._ui_events
+        transport.on_error = lambda msg: events.put((connection, "connection_lost", msg))
+        scheduler.on_item_start = lambda idx, item: events.put((connection, "item_start", idx))
+        scheduler.on_item_done = lambda idx, item, ok, msg: events.put((connection, "item_done", idx, ok))
+        scheduler.on_finished = lambda stats: events.put((connection, "finished", stats))
+        scheduler.on_log = lambda msg: events.put((connection, "log", msg))
+        self._connection = connection
+        self._update_connection_state()
+        self._show_status(f"正在连接 {name}…")
+        connection.worker = threading.Thread(
+            target=self._run_connection, args=(mode, connection, options), name=f"{mode}-connection", daemon=True,
+        )
+        connection.worker.start()
+
+    def _run_connection(self, mode: str, connection: _Connection, options: dict) -> None:
+        # 同一模式重连等待旧句柄释放，另一种模式可以独立连接。
+        with self._connection_locks[mode]:
+            if connection.stopped.is_set():
+                return
+            try:
+                connection.transport.open(**options, cancelled=connection.stopped)
+                if not connection.stopped.is_set():
+                    self._ui_events.put((connection, "connected"))
+                connection.stopped.wait()
+            except Exception as exc:
+                if not connection.stopped.is_set():
+                    self._ui_events.put((connection, "open_failed", str(exc)))
+            finally:
+                connection.transport.close()
+                connection.transport.on_error = None
+
+    def _disconnect(self) -> _Connection | None:
+        connection = self._connection
+        if connection is not None:
+            self._connection = None
+            connection.stopped.set()
+            self._stop_tasks(connection)
+            self._receive(connection)
+            self._flush_rx_tail()
+            self._close_file_progress()
+            self.multi_panel.clear_highlights()
+            self._run_mapping.clear()
+            self._update_connection_state()
+        return connection
+
+    def _update_connection_state(self) -> None:
+        connection = self._connection
+        opened = connection is not None and connection.opened
+        connecting = connection is not None and not opened
+        serial = self.settings.connection_mode == "serial"
+        self.serial_bar.set_open_state(serial and opened, connecting=serial and connecting)
+        self.rtt_bar.set_open_state(
+            not serial and opened, connecting=not serial and connecting,
+            read_only=opened and not connection.transport.can_write,
+        )
+        self._menu_serial.setEnabled(serial)
+        for action in (self._menu_port_list, self._menu_baud, self._act_refresh_ports):
+            action.setEnabled(serial and connection is None)
+        self._act_rtt_settings.setEnabled(not serial and connection is None)
+        if connecting:
+            action = "取消连接"
+        elif serial:
+            action = "关闭串口" if opened else "打开串口"
+        else:
+            action = "断开 RTT" if opened else "连接 RTT"
+        self._act_toggle_port.setText(f"{action}（F5）")
         self._update_status_bar()
 
-    def _safe_call(self, fn, *args) -> None:
-        try:
-            fn(*args)
-        except TransportError as exc:
-            self._show_status(str(exc))
+    def _set_serial_line(self, method: str, value: bool) -> None:
+        connection = self._connection
+        if connection is not None and connection.opened and self.settings.connection_mode == "serial":
+            try:
+                getattr(connection.transport, method)(value)
+            except TransportError as exc:
+                self._show_status(str(exc))
 
     def _update_status_bar(self) -> None:
         self._update_counters()
-        s = self.serial_bar.config()
-        self._lbl_port.setText(
-            f"{s.baud} bps  ·  {s.bytesize}{s.parity}{s.stopbits:g}"
-        )
-        sig = self.transport.signals()
-        self._lbl_signals.setText(f"CTS={sig['cts']} DSR={sig['dsr']}")
+        connection = self._connection
+        if self.settings.connection_mode == "serial":
+            s = self.serial_bar.config()
+            self._lbl_port.setText(f"串口 · {s.baud} bps · {s.bytesize}{s.parity}{s.stopbits:g}")
+            if connection and connection.opened and getattr(connection.transport, "compatibility_mode", False):
+                self._lbl_signals.setText("Windows 兼容模式")
+            else:
+                sig = connection.transport.signals() if connection and connection.opened else {"cts": 0, "dsr": 0}
+                self._lbl_signals.setText(f"CTS={sig['cts']} DSR={sig['dsr']}")
+        else:
+            cfg = self.rtt_bar.config()
+            self._lbl_port.setText(f"RTT · {cfg.interface} {cfg.speed_khz} kHz")
+            read_only = cfg.down_channel < 0 or (connection and connection.opened and not connection.transport.can_write)
+            channels = "仅接收" if read_only else f"Down {cfg.down_channel}"
+            self._lbl_signals.setText(f"Up {cfg.up_channel} · {channels}")
 
     def _update_counters(self) -> None:
         self._lbl_counter.setText(f"TX {self._tx_bytes:,} B    RX {self._rx_bytes:,} B")
@@ -665,15 +818,51 @@ class MainWindow(QMainWindow):
     # 收发
     # ------------------------------------------------------------------
 
-    def _send_bytes(self, data: bytes) -> int:
-        """实际发送入口（UI 线程或调度线程）；回显进 _tx_events 队列。"""
-        n = self.transport.write(data)
-        self._tx_events.put((time.time(), data))
-        return n
+    def _require_sender(self) -> _Connection | None:
+        connection = self._connection
+        if connection is None:
+            self._show_status("请先连接串口或 J-Link RTT")
+        elif not connection.opened or not connection.transport.is_open():
+            self._show_status("连接尚未就绪")
+        elif not connection.transport.can_write:
+            self._show_status("当前 RTT 仅接收，请检查固件和 Down 通道设置")
+        else:
+            return connection
+        return None
 
-    def _send_manual(self) -> None:
-        if not self.transport.is_open():
-            self._show_status("串口未打开")
+    def _send_bytes(self, connection: _Connection, data: bytes) -> int:
+        """发送任务始终使用启动时的连接。"""
+        if connection.stopped.is_set():
+            raise TransportError("连接已断开")
+        sent = connection.transport.write(data)
+        if sent:
+            self._tx_events.put((time.time(), data[:sent]))
+        if sent < len(data):
+            raise TransportError(f"仅发送了 {sent}/{len(data)} 字节，请检查目标是否正在接收")
+        return sent
+
+    def _send_frame_async(self, connection: _Connection, frame: bytes, status: str = "") -> None:
+        if connection.send_pending:
+            self._show_status("上一条命令仍在发送")
+            return
+        connection.send_pending = True
+
+        def work():
+            try:
+                self._send_bytes(connection, frame)
+                message = status
+            except Exception as exc:
+                message = f"发送失败：{exc}"
+            finally:
+                connection.send_pending = False
+            if message:
+                self._ui_events.put((connection, "log", message))
+
+        threading.Thread(target=work, name="quick-send", daemon=True).start()
+
+    def _send_manual(self, *, timed: bool = False) -> None:
+        connection = self._require_sender()
+        if connection is None or (timed and connection.send_pending):
             return
         text = self.send_panel.send_edit.toPlainText()
         if not text.strip():
@@ -683,10 +872,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "发送失败", str(exc))
             return
-        try:
-            self._send_bytes(frame)
-        except TransportError as exc:
-            self._show_status(str(exc))
+        self._send_frame_async(connection, frame)
 
     def _build_manual_frame(self, text: str) -> bytes:
         send = self.settings.send
@@ -703,29 +889,25 @@ class MainWindow(QMainWindow):
 
     def _send_single_item(self, item: SendItem) -> None:
         """D6 单条发送：走与批量相同的构建路径。"""
-        if not self.transport.is_open():
-            self._show_status("串口未打开")
+        connection = self._require_sender()
+        if connection is None:
             return
-
-        cfg = self._make_run_config()
-
-        def work():
-            try:
-                frame = self.scheduler._build_frame(item, 1, cfg)
-                self._send_bytes(frame)
-                self._ui_events.put(("log", f"单条发送：{item.comment or item.text}"))
-            except Exception as exc:
-                self._ui_events.put(("log", f"单条发送失败: {exc}"))
-
-        threading.Thread(target=work, daemon=True).start()
+        try:
+            frame = connection.scheduler._build_frame(item, 1, self._make_run_config())
+        except Exception as exc:
+            self._show_status(f"单条发送失败：{exc}")
+            return
+        self._send_frame_async(connection, frame, f"单条发送：{item.comment or item.text}")
 
     def _toggle_timed_send(self, checked: bool) -> None:
         self.settings.send.timed_send = checked
         self._act_timed.setChecked(checked)
         if checked:
-            if not self.transport.is_open():
-                self.send_panel.chk_timed.setChecked(False)
-                self._show_status("串口未打开，无法定时发送")
+            if self._require_sender() is None:
+                with QSignalBlocker(self.send_panel.chk_timed):
+                    self.send_panel.chk_timed.setChecked(False)
+                self.settings.send.timed_send = False
+                self._act_timed.setChecked(False)
                 return
             self._timed_timer.start(self.send_panel.spin_interval.value())
             self._show_status("定时发送中…")
@@ -735,35 +917,55 @@ class MainWindow(QMainWindow):
 
     def _send_file(self) -> None:
         """C4 文件发送：按原始字节分块发送，显示进度，可中止。"""
-        if not self.transport.is_open():
-            self._show_status("串口未打开")
+        connection = self._require_sender()
+        if connection is None:
+            return
+        if self._file_progress is not None:
+            self._show_status("已有文件正在发送")
             return
         path, _ = QFileDialog.getOpenFileName(self, "选择要发送的文件")
-        if not path:
+        if not path or connection is not self._connection:
             return
-        data = Path(path).read_bytes()
-        total = len(data)
-        progress = QProgressDialogCompat(self, total)
-        chunk = 1024
+        try:
+            source = Path(path)
+            total = source.stat().st_size
+        except OSError as exc:
+            self._show_status(f"读取文件失败：{exc}")
+            return
+        self._file_progress = progress = QProgressDialog("正在发送文件…", "中止", 0, 100, self)
+        progress.setWindowTitle("文件发送")
+        progress.setWindowModality(Qt.WindowModality.NonModal)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setMinimumDuration(0)
+        connection.file_stop = stop = threading.Event()
+        progress.canceled.connect(stop.set)
+        progress.setValue(0)
+        progress.show()
 
         def work():
             sent = 0
-            while sent < total:
-                if progress.cancelled:
-                    self._ui_events.put(("log", f"文件发送中止，已发 {sent}/{total} 字节"))
-                    return
-                try:
-                    self._send_bytes(data[sent : sent + chunk])
-                except TransportError as exc:
-                    self._ui_events.put(("log", f"文件发送失败: {exc}"))
-                    return
-                sent += min(chunk, total - sent)
-                self._ui_events.put(("progress", sent, total))
-                time.sleep(0.002)
-            self._ui_events.put(("progress_done", total))
+            error = None
+            try:
+                with source.open("rb") as stream:
+                    while sent < total and not stop.is_set():
+                        chunk = stream.read(min(1024, total - sent))
+                        if not chunk:
+                            raise OSError("文件内容在发送时发生变化")
+                        sent += self._send_bytes(connection, chunk)
+                        self._ui_events.put((connection, "file_progress", sent, total))
+                        stop.wait(0.002)
+            except (OSError, TransportError) as exc:
+                error = str(exc)
+            self._ui_events.put((connection, "file_done", sent, total, error))
 
-        threading.Thread(target=work, daemon=True).start()
-        progress.exec()
+        threading.Thread(target=work, name="file-send", daemon=True).start()
+
+    def _close_file_progress(self) -> None:
+        progress, self._file_progress = self._file_progress, None
+        if progress is not None:
+            progress.close()
+            progress.deleteLater()
 
     def _load_text_into_send(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "导入文本到发送框", filter="文本 (*.txt);;所有文件 (*)")
@@ -791,10 +993,11 @@ class MainWindow(QMainWindow):
         )
 
     def _start_batch(self, items: list[SendItem], cfg: RunConfig | None, mapping: list) -> None:
-        if not self.transport.is_open():
-            self._show_status("串口未打开")
+        connection = self._require_sender()
+        if connection is None:
             return
-        if self.scheduler.is_running():
+        scheduler = connection.scheduler
+        if scheduler.is_running():
             self._show_status("已有任务在执行，请先停止")
             return
         self.save_commands()
@@ -816,16 +1019,22 @@ class MainWindow(QMainWindow):
                     item.expect = "ANY"
                 if not item.expect_timeout_ms:
                     item.expect_timeout_ms = self.multi_panel._expect_timeout.value()
-        if not self.scheduler.start(items, run_cfg):
+        if not scheduler.start(items, run_cfg):
             self._show_status("调度器繁忙")
             return
         self._show_status(f"开始执行 {len(items)} 条…")
 
     def _stop_batch(self) -> None:
-        self.scheduler.stop()
+        self._stop_tasks(self._connection)
+        self._show_status("已请求停止")
+
+    def _stop_tasks(self, connection: _Connection | None) -> None:
+        if connection is not None:
+            connection.scheduler.stop()
+            if connection.file_stop is not None:
+                connection.file_stop.set()
         self._timed_timer.stop()
         self.send_panel.chk_timed.setChecked(False)
-        self._show_status("已请求停止")
 
     def _show_run_summary(self, st) -> None:
         summary = (
@@ -863,16 +1072,9 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _drain(self) -> None:
-        # 1) 接收
-        while True:
-            try:
-                mono, wall, data = self.transport.rx_queue.get_nowait()
-            except queue.Empty:
-                break
-            self._rx_bytes += len(data)
-            for pkt_wall, pkt in self.packetizer.feed(data, mono, wall):
-                self._deliver_rx(pkt_wall, pkt)
-        # 空闲分包闭合
+        connection = self._connection
+        if connection is not None and connection.opened:
+            self._receive(connection)
         for pkt_wall, pkt in self.packetizer.poll(time.monotonic()):
             self._deliver_rx(pkt_wall, pkt)
 
@@ -898,12 +1100,23 @@ class MainWindow(QMainWindow):
 
         self._update_counters()
 
+    def _receive(self, connection: _Connection) -> None:
+        while True:
+            try:
+                mono, wall, data = connection.transport.rx_queue.get_nowait()
+            except queue.Empty:
+                break
+            self._rx_bytes += len(data)
+            for pkt_wall, pkt in self.packetizer.feed(data, mono, wall):
+                self._deliver_rx(pkt_wall, pkt)
+
     def _deliver_rx(self, wall: float, data: bytes) -> None:
         self.rx_view.append_packet(wall, "RX", data)
         self._record_raw(wall, "RX", data)
         if self.log_writer.enabled:
             self.log_writer.log_rx(wall, data)
-        self.scheduler.feed_rx(data)
+        if self._connection is not None:
+            self._connection.scheduler.feed_rx(data)
 
     def _record_raw(self, wall: float, direction: str, data: bytes) -> None:
         self._raw_log.append((wall, direction, data))
@@ -915,27 +1128,53 @@ class MainWindow(QMainWindow):
             self._deliver_rx(wall, pkt)
 
     def _handle_event(self, event: tuple) -> None:
-        kind = event[0]
+        connection, kind, *details = event
+        if connection is not None and connection is not self._connection:
+            return
+
         if kind == "item_start":
-            self.multi_panel.highlight_by_mapping(self._run_mapping, event[1], "run")
+            self.multi_panel.highlight_by_mapping(self._run_mapping, details[0], "run")
         elif kind == "item_done":
-            _, idx, ok, _msg = event
+            idx, ok = details
             self.multi_panel.highlight_by_mapping(self._run_mapping, idx, "ok" if ok else "fail")
         elif kind == "finished":
-            self._show_run_summary(event[1])
+            self._show_run_summary(details[0])
         elif kind == "log":
-            self._show_status(event[1])
-        elif kind == "port_error":
-            self._update_connection_state(False)
-            QMessageBox.warning(self, "串口异常", event[1])
-            self._show_status(event[1])
-        elif kind == "port_closed":
-            self._update_connection_state(False)
-        elif kind == "progress":
-            _, sent, total = event
-            self._lbl_status.setText(f"文件发送 {sent}/{total} 字节")
-        elif kind == "progress_done":
-            self._show_status(f"文件发送完成：{event[1]} 字节")
+            self._show_status(details[0])
+        elif kind == "rtt_devices":
+            self.rtt_bar.set_device_catalog(*details)
+        elif kind == "connected":
+            if not connection.stopped.is_set():
+                connection.opened = True
+                self._update_connection_state()
+                if self.settings.connection_mode == "rtt":
+                    self.rtt_bar.remember_device(self.rtt_bar.config().device)
+                status = "已连接" if connection.transport.can_write else "已连接（仅接收）"
+                self._show_status(f"{connection.name} {status}")
+        elif kind in ("open_failed", "connection_lost"):
+            self._disconnect()
+            self._show_status(details[0])
+            if kind == "open_failed":
+                message = details[0]
+                if self.settings.connection_mode == "serial":
+                    device = self.serial_bar.port_combo.currentText()
+                    if device and device != connection.name:
+                        message = f"{message}\n设备名称 {device}"
+                QMessageBox.warning(self, "连接失败", message)
+        elif kind == "file_progress" and self._file_progress is not None:
+            sent, total = details
+            self._file_progress.setLabelText(f"已发送 {sent}/{total} 字节")
+            self._file_progress.setValue(sent * 100 // total)
+        elif kind == "file_done":
+            sent, total, error = details
+            connection.file_stop = None
+            self._close_file_progress()
+            if error:
+                self._show_status(f"文件发送失败：{error}")
+            elif sent == total:
+                self._show_status(f"文件发送完成，共 {sent} 字节")
+            else:
+                self._show_status(f"文件发送已中止，已发 {sent}/{total} 字节")
 
     # ------------------------------------------------------------------
     # 日志 / 保存
@@ -997,6 +1236,7 @@ class MainWindow(QMainWindow):
         s = self.serial_bar.config()
         s.port = s.port or self.settings.serial.port
         self.settings.serial = s
+        self.settings.rtt = self.rtt_bar.config()
         self.settings.current_page = self.multi_panel.current_index
         send = self.settings.send
         send.timed_interval_ms = self.send_panel.spin_interval.value()
@@ -1157,7 +1397,7 @@ class MainWindow(QMainWindow):
             self,
             "快捷键",
             "Ctrl+Enter  发送发送框内容\n"
-            "F5          打开/关闭串口\n"
+            "F5          打开或断开当前连接\n"
             "Ctrl+L      清除窗口\n"
             "Ctrl+S      保存参数与命令表\n"
             "Ctrl+F      查找（Notepad++ 风格）\n"
@@ -1171,10 +1411,10 @@ class MainWindow(QMainWindow):
             self,
             "关于",
             f"SerialTool v{__version__}\n"
-            "Windows 串口调试工具（对标 SSCOM）。\n"
+            "Windows 串口与 J-Link RTT 调试工具。\n"
             "多条字符串无上限（分页 50 行/页）；\n"
             "收发毫秒级时间戳 + 方向标识。\n"
-            "PySide6 + pyserial。",
+            "PySide6 + Qt Serial Port + PyLink。",
         )
 
     def _show_status(self, message: str) -> None:
@@ -1187,60 +1427,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt 命名)
         try:
-            self.scheduler.stop()
-            if self.transport.is_open():
-                self.transport.close()
+            connection = self._disconnect()
+            if connection is not None:
+                connection.worker.join(timeout=0.5)
             self.log_writer.close()
             self.save_all()
         except Exception:
             pass
         super().closeEvent(event)
-
-
-class QProgressDialogCompat(QDialog):
-    """轻量进度弹窗（带取消），配合线程发送文件。"""
-
-    def __init__(self, parent: QWidget, total: int) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("文件发送中…")
-        self.cancelled = False
-        self._total = total
-        self._label = QLabel(f"0 / {total} 字节")
-        self._btn_cancel = QPushButton("中止")
-        self._btn_cancel.clicked.connect(self._cancel)
-        lay = QVBoxLayout(self)
-        lay.addWidget(self._label)
-        lay.addWidget(self._btn_cancel)
-        self.resize(320, 120)
-
-    def _cancel(self) -> None:
-        self.cancelled = True
-        self.reject()
-
-    def exec(self):  # noqa: N802 (Qt 命名)
-        # 轮询 ui_events 里的 progress 更新
-        timer = QTimer(self)
-        timer.setInterval(100)
-
-        def tick():
-            # 交给主窗口 _handle_event 更新状态栏；这里同步标签
-            window = self.parent()
-            while window is not None and hasattr(window, "_ui_events"):
-                try:
-                    event = window._ui_events.get_nowait()
-                except Exception:
-                    break
-                if event[0] == "progress":
-                    self._label.setText(f"{event[1]} / {event[2]} 字节")
-                elif event[0] == "progress_done":
-                    self.accept()
-                    return
-                else:
-                    window._handle_event(event)
-
-        timer.timeout.connect(tick)
-        timer.start()
-        try:
-            return super().exec()
-        finally:
-            timer.stop()

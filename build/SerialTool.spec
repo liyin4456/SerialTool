@@ -6,7 +6,10 @@ a = Analysis(
     ["../serial_tool/app.py"],
     pathex=[".."],
     binaries=[],
-    datas=[("../serial_tool/resources/app.ico", "serial_tool/resources")],
+    datas=[
+        ("../serial_tool/resources/app.ico", "serial_tool/resources"),
+        ("../serial_tool/resources/chevron-*.png", "serial_tool/resources"),
+    ],
     hiddenimports=["serial_tool"],
     hookspath=[],
     hooksconfig={},

@@ -6,14 +6,14 @@ from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame,
     QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox,
-    QPushButton, QSpinBox, QVBoxLayout,
+    QPushButton, QSpinBox, QTableView, QVBoxLayout,
 )
 
 from serial_tool.config.schema import PageData, RowData, SendCfg
 from serial_tool.core.scheduler import POLICY_ABORT, POLICY_RETRY, POLICY_SKIP, RunConfig, SendItem
 from serial_tool.ui.appearance import Theme, label
 from serial_tool.ui.command_table import (
-    COL_CMD, ROWS_PER_PAGE, CommandModel, CommandTable, has_content, page_with_slots, send_item,
+    COL_CMD, ROWS_PER_PAGE, CommandGrid, CommandModel, has_content, page_with_slots, send_item,
     snapshot_page,
 )
 
@@ -58,9 +58,11 @@ class MultiSendPanel(QFrame):
         self.setMinimumWidth(455)
         self._pages: list[PageData] = []
         self.commands = CommandModel(self)
-        self.table = CommandTable(self.commands, self)
-        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.table.customContextMenuRequested.connect(self._row_menu)
+        grid = CommandGrid(self.commands, self)
+        self.table = grid.table
+        for view in (self.table, self.table.action_view):
+            view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            view.customContextMenuRequested.connect(lambda pos, source=view: self._row_menu(source, pos))
         self.table.send_requested.connect(self._send_row)
         self.commands.edited.connect(self._update_count)
         self.commands.edited.connect(self.dirty)
@@ -189,7 +191,7 @@ class MultiSendPanel(QFrame):
         layout.setContentsMargins(12, 10, 12, 12)
         layout.setSpacing(8)
         layout.addLayout(picker)
-        layout.addWidget(self.table, 1)
+        layout.addWidget(grid, 1)
         layout.addLayout(options)
         layout.addLayout(actions)
 
@@ -308,8 +310,8 @@ class MultiSendPanel(QFrame):
         if not self.table.add_command():
             self.status.emit("当前分组的 50 个位置已用完，可新建分组")
 
-    def _row_menu(self, pos: QPoint) -> None:
-        index = self.table.indexAt(pos)
+    def _row_menu(self, view: QTableView, pos: QPoint) -> None:
+        index = view.indexAt(pos)
         menu = QMenu()
         if index.isValid():
             row = index.row()
@@ -327,7 +329,7 @@ class MultiSendPanel(QFrame):
             menu.addSeparator()
         menu.addAction("添加命令", self._add_command)
         menu.addAction("清空本组…", self._clear_group)
-        menu.exec(self.table.viewport().mapToGlobal(pos))
+        menu.exec(view.viewport().mapToGlobal(pos))
 
     def _move_row(self, row: int, destination: int) -> None:
         self.commands.swap_rows(row, destination)

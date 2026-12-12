@@ -2,14 +2,14 @@
 from time import monotonic
 
 import pytest
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QInputDialog, QLineEdit, QMessageBox
 
 from serial_tool.config.schema import PageData, RowData
 from serial_tool.config.settings import SettingsStore
 from serial_tool.ui.appearance import DARK, LIGHT
-from serial_tool.ui.command_table import COL_CMD, COL_COMMENT, COL_CRC, COL_DELAY, send_item
+from serial_tool.ui.command_table import COL_ACT, COL_CMD, COL_COMMENT, COL_CRC, COL_DELAY, send_item
 from serial_tool.ui.multi_send import MultiSendPanel
 from serial_tool.ui.rx_view import RxView
 from serial_tool.ui.serial_bar import SerialBar
@@ -138,6 +138,70 @@ def test_table_columns_fit_narrow_and_wide_windows(panel, app):
     panel.resize(940, 440)
     app.processEvents()
     assert not table.isColumnHidden(COL_CRC) and table.isRowHidden(49)
+
+
+@pytest.mark.parametrize(("mode", "width"), [("compact", 550), ("auto", 720)])
+def test_command_and_comment_share_width_up_to_fixed_actions(panel, app, mode, width):
+    panel.apply_table_settings(mode, False)
+    panel.resize(width, 440)
+    app.processEvents()
+    table = panel.table
+    header = table.horizontalHeader()
+    left = header.sectionViewportPosition(COL_CMD)
+    comment_width = table.columnWidth(COL_COMMENT)
+    command_width = table.columnWidth(COL_CMD)
+    pinned_x = table.action_view.x()
+    handle = QPoint(left + command_width - 1, header.height() // 2)
+    viewport = header.viewport()
+    QTest.mouseMove(viewport, handle)
+    QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=handle)
+    try:
+        for delta in (-30, 15, -20):
+            QTest.mouseMove(viewport, handle + QPoint(delta, 0))
+            app.processEvents()
+            assert table.columnWidth(COL_CMD) == command_width + delta
+            assert table.columnWidth(COL_COMMENT) == comment_width - delta
+            assert header.length() == table.viewport().width()
+            assert table.action_view.x() == pinned_x
+    finally:
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=handle + QPoint(-20, 0))
+
+
+def test_actions_stay_pinned_and_send_the_aligned_row_after_scroll(panel, app):
+    panel.load_pages_data([PageData("A", [
+        RowData(idx=i, data=f"command {i}") for i in range(1, 51) if i not in (3, 7)
+    ]), PageData("B", [RowData(idx=24, data="other")])])
+    panel.resize(455, 440)
+    panel.apply_table_settings("full", False)
+    QTest.qWait(60)
+    table = panel.table
+    actions = table.action_view
+    assert table.isColumnHidden(COL_ACT) and not actions.isColumnHidden(COL_ACT)
+    assert actions.columnWidth(COL_ACT) == actions.viewport().width()
+    assert table.isRowHidden(2) and actions.isRowHidden(2)
+    pinned_x = actions.x()
+    horizontal = table.horizontalScrollBar()
+    assert horizontal.maximum() > 0
+    horizontal.setValue(horizontal.maximum())
+    assert actions.x() == pinned_x and actions.horizontalScrollBar().value() == 0
+
+    vertical = actions.verticalScrollBar()
+    vertical.setValue(vertical.maximum())
+    app.processEvents()
+    assert table.verticalScrollBar().value() == vertical.value()
+    assert table.rowAt(0) == actions.rowAt(0)
+    index = panel.commands.index(48, COL_ACT)
+    click = actions.visualRect(index).center()
+    assert actions.viewport().rect().contains(click) and table.rowAt(click.y()) == 48
+    sent = []
+    panel.single_requested.connect(sent.append)
+    QTest.mouseClick(actions.viewport(), Qt.MouseButton.LeftButton, pos=click)
+    QTest.keyClick(actions, Qt.Key.Key_Return)
+    assert [item.text for item in sent] == ["command 49", "command 49"]
+
+    panel.select_page(1)
+    app.processEvents()
+    assert not actions.isRowHidden(23) and actions.isRowHidden(48)
 
 
 def test_theme_change_preserves_log_selection_scroll_and_live_colors(app):

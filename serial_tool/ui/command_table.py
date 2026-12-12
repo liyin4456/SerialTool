@@ -7,7 +7,8 @@ from html import escape
 from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QHeaderView, QSpinBox, QStyledItemDelegate, QTableView,
+    QApplication, QComboBox, QFrame, QHBoxLayout, QHeaderView, QSpinBox, QStyledItemDelegate,
+    QTableView, QVBoxLayout, QWidget,
 )
 
 from serial_tool.config.schema import PageData, RowData
@@ -18,6 +19,8 @@ from serial_tool.ui.appearance import LIGHT, Theme
 ROWS_PER_PAGE = 50
 COL_IDX, COL_EN, COL_CMD, COL_COMMENT, COL_DELAY, COL_CRC, COL_ACT = range(7)
 HEADERS = ("序号", "启用", "命令内容", "注释", "延时", "校验", "操作")
+COLUMN_WIDTHS = (37, 37, 190, 110, 68, 84, 55)
+MIN_COMMAND_WIDTH = 120
 CRC_LABELS = {"inherit": "继承", **dict(display_names()), "none": "无校验"}
 
 
@@ -113,8 +116,11 @@ class CommandModel(QAbstractTableModel):
         if orientation == Qt.Orientation.Horizontal:
             if role == Qt.ItemDataRole.DisplayRole:
                 return HEADERS[section]
-            if role == Qt.ItemDataRole.ToolTipRole and section == COL_DELAY:
-                return "命令发送后等待的时间（毫秒）"
+            if role == Qt.ItemDataRole.ToolTipRole:
+                if section == COL_DELAY:
+                    return "命令发送后等待的时间（毫秒）"
+                if section in (COL_CMD, COL_COMMENT):
+                    return "拖动「命令内容」与「注释」之间的分隔线调整宽度"
         return None
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
@@ -306,33 +312,86 @@ class _CommandEditor(QStyledItemDelegate):
         self.closeEditor.emit(editor, QStyledItemDelegate.EndEditHint.NoHint)
 
 
+class _ActionView(QTableView):
+    """显示同一命令模型的操作列，独立于正文的横向滚动。"""
+
+    def __init__(self, model: CommandModel, parent=None) -> None:
+        super().__init__(parent)
+        self.setModel(model)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setProperty("commandGridPart", True)
+        self.setAccessibleName("命令操作")
+        self.setAlternatingRowColors(True)
+        self.setWordWrap(False)
+        self.setShowGrid(False)
+        self.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.verticalHeader().hide()
+        self.verticalHeader().setDefaultSectionSize(29)
+        self.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        for col in range(COL_ACT):
+            self.setColumnHidden(col, True)
+        self.setColumnWidth(COL_ACT, COLUMN_WIDTHS[COL_ACT])
+        self.setFixedWidth(COLUMN_WIDTHS[COL_ACT] + self.verticalScrollBar().sizeHint().width())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().resizeEvent(event)
+        self.setColumnWidth(COL_ACT, self.viewport().width())
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt)
+        index = self.currentIndex()
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not event.modifiers() and index.column() == COL_ACT:
+            self.clicked.emit(index)
+            return
+        super().keyPressEvent(event)
+
+
 class CommandTable(QTableView):
     send_requested = Signal(int)
 
     def __init__(self, model: CommandModel, parent=None) -> None:
         super().__init__(parent)
-        self.setModel(model)
         self._commands = model
         self.show_empty = False
         self.column_mode = "auto"
+        self._fitted_width = 0
+        self._fitting_text = False
+        self._command_width: int | None = None
         self._editing_slot: int | None = None
+        self.setModel(model)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setProperty("commandGridPart", True)
         self.setAccessibleName("命令列表")
         self.setAlternatingRowColors(True)
         self.setWordWrap(False)
         self.setShowGrid(False)
         self.setMinimumHeight(112)
+        self.setHorizontalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
         self.setEditTriggers(QTableView.EditTrigger.DoubleClicked | QTableView.EditTrigger.EditKeyPressed
                              | QTableView.EditTrigger.AnyKeyPressed)
         self.verticalHeader().hide()
         self.verticalHeader().setDefaultSectionSize(29)
         header = self.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(COL_CMD, QHeaderView.ResizeMode.Interactive)
         header.setMinimumSectionSize(35)
-        for col, width in ((COL_IDX, 37), (COL_EN, 37), (COL_COMMENT, 110), (COL_DELAY, 68),
-                           (COL_CRC, 84), (COL_ACT, 55)):
+        for col, width in enumerate(COLUMN_WIDTHS):
             self.setColumnWidth(col, width)
-        header.setSectionResizeMode(COL_CMD, QHeaderView.ResizeMode.Stretch)
+        self.setColumnHidden(COL_ACT, True)
+        header.sectionResized.connect(self._resize_command_column)
+
+        self.action_view = _ActionView(model, parent)
+        self.action_view.setSelectionModel(self.selectionModel())
+        self.action_view.clicked.connect(self._handle_click)
+        body_scroll = self.verticalScrollBar()
+        action_scroll = self.action_view.verticalScrollBar()
+        body_scroll.valueChanged.connect(action_scroll.setValue)
+        action_scroll.valueChanged.connect(body_scroll.setValue)
 
         delegate = _CommandEditor(self)
         delegate.advance.connect(self._move_down)
@@ -347,27 +406,47 @@ class CommandTable(QTableView):
         self.scrollToTop()
 
     def set_column_mode(self, mode: str) -> None:
-        self.column_mode = mode
-        self._fit_columns()
+        if self.column_mode != mode:
+            self.column_mode = mode
+            self._fit_columns()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
         super().resizeEvent(event)
-        self._fit_columns()
+        if self.width() != self._fitted_width:
+            self._fit_columns()
 
     def _fit_columns(self) -> None:
-        # 预留足够的命令文本宽度；用户指定完整列时可横向滚动。
-        fixed_width = sum(self.columnWidth(col) for col in (COL_IDX, COL_EN, COL_COMMENT, COL_ACT))
-        roomy = self.width() >= fixed_width + 68 + 84 + 190 + 18
+        self._fitted_width = self.width()
+        minimum_full_width = sum(COLUMN_WIDTHS[:COL_ACT])
+        roomy = self.viewport().width() >= minimum_full_width
         details = self.column_mode == "full" or (self.column_mode == "auto" and roomy)
         for col in (COL_DELAY, COL_CRC):
             if self.isColumnHidden(col) == details:
                 self.setColumnHidden(col, not details)
-        header = self.horizontalHeader()
-        mode = QHeaderView.ResizeMode.Interactive if details and not roomy else QHeaderView.ResizeMode.Stretch
-        if header.sectionResizeMode(COL_CMD) != mode:
-            header.setSectionResizeMode(COL_CMD, mode)
-            if mode == QHeaderView.ResizeMode.Interactive:
-                self.setColumnWidth(COL_CMD, 190)
+        self._fit_text_columns()
+
+    def _resize_command_column(self, column: int, _old: int, width: int) -> None:
+        if column == COL_CMD and not self._fitting_text:
+            self._command_width = max(MIN_COMMAND_WIDTH, width)
+            self._fit_text_columns()
+
+    def _fit_text_columns(self) -> None:
+        fixed = sum(self.columnWidth(col) for col in (COL_IDX, COL_EN, COL_DELAY, COL_CRC))
+        text_space = self.viewport().width() - fixed
+        min_comment = COLUMN_WIDTHS[COL_COMMENT]
+        command = self._command_width
+        if command is None:
+            minimum = 150 if self.isColumnHidden(COL_DELAY) else COLUMN_WIDTHS[COL_CMD]
+            command = max(minimum, round(text_space * 0.57))
+        # 共同占满正文。窄窗口强制显示完整列时，保留文本宽度供横向滚动。
+        if text_space >= MIN_COMMAND_WIDTH + min_comment:
+            command = min(command, text_space - min_comment)
+        self._fitting_text = True
+        try:
+            self.setColumnWidth(COL_CMD, command)
+            self.setColumnWidth(COL_COMMENT, max(min_comment, text_space - command))
+        finally:
+            self._fitting_text = False
 
     def set_show_empty(self, enabled: bool) -> None:
         self.show_empty = enabled
@@ -384,6 +463,8 @@ class CommandTable(QTableView):
             hidden = not (self.show_empty or row in used or row == empty_row)
             if hidden != self.isRowHidden(row):
                 self.setRowHidden(row, hidden)
+            if hidden != self.action_view.isRowHidden(row):
+                self.action_view.setRowHidden(row, hidden)
 
     def add_command(self) -> bool:
         rows = self._commands.page.rows
@@ -471,3 +552,28 @@ class CommandTable(QTableView):
             start_row = max(0, current.row())
             column = current.column() if current.column() in (COL_CMD, COL_COMMENT, COL_DELAY) else COL_CMD
             self._commands.paste_rows(start_row, column, rows)
+
+
+class CommandGrid(QFrame):
+    def __init__(self, model: CommandModel, parent=None) -> None:
+        super().__init__(parent)
+        self.setProperty("commandGrid", True)
+        self.table = CommandTable(model, self)
+        divider = QWidget(self)
+        divider.setProperty("commandGridDivider", True)
+        divider.setFixedWidth(1)
+
+        actions = QVBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.addWidget(self.table.action_view)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.table, 1)
+        layout.addWidget(divider)
+        layout.addLayout(actions)
+
+        horizontal = self.table.horizontalScrollBar()
+        horizontal.rangeChanged.connect(
+            lambda start, end: actions.setContentsMargins(0, 0, 0, horizontal.sizeHint().height() if end > start else 0)
+        )

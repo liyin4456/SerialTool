@@ -19,7 +19,6 @@ class SerialBar(QFrame):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setProperty("panel", True)
         self.port_combo = QComboBox()
         self.port_combo.setAccessibleName("串口号")
         self.port_combo.setPlaceholderText("未检测到串口")
@@ -34,8 +33,8 @@ class SerialBar(QFrame):
         self.baud_combo.setMinimumWidth(95)
         self.baud_combo.addItems([str(baud) for baud in BAUD_ITEMS])
 
-        refresh = QPushButton("刷新")
-        refresh.setToolTip("刷新可用串口")
+        self._refresh = QPushButton("刷新")
+        self._refresh.setToolTip("刷新可用串口")
         self._status = label("● 未连接", "idle")
         self._btn_open = QPushButton("打开串口")
         self._btn_open.setProperty("role", "primary")
@@ -46,9 +45,8 @@ class SerialBar(QFrame):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(label("串口连接", "heading"))
         row.addWidget(self.port_combo, 1)
-        row.addWidget(refresh)
+        row.addWidget(self._refresh)
         row.addSpacing(4)
         row.addWidget(QLabel("波特率"))
         row.addWidget(self.baud_combo)
@@ -91,12 +89,12 @@ class SerialBar(QFrame):
         self._advanced.hide()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         layout.addLayout(row)
         layout.addWidget(self._advanced)
         self._btn_more.toggled.connect(self._advanced.setVisible)
-        refresh.clicked.connect(self.refresh_clicked)
+        self._refresh.clicked.connect(self.refresh_clicked)
         self._btn_open.clicked.connect(self.open_clicked)
         self.apply_config(SerialCfg())
 
@@ -126,15 +124,17 @@ class SerialBar(QFrame):
             flow=self._flow.currentData(), rts=self.chk_rts.isChecked(), dtr=self.chk_dtr.isChecked(),
         )
 
-    def set_open_state(self, opened: bool) -> None:
-        self._status.setText("● 已连接" if opened else "● 未连接")
+    def set_open_state(self, opened: bool, *, connecting: bool = False) -> None:
+        self._status.setText("● 连接中" if connecting else "● 已连接" if opened else "● 未连接")
         set_role(self._status, "online" if opened else "idle")
-        self._btn_open.setText("关闭串口" if opened else "打开串口")
+        self._btn_open.setText("取消连接" if connecting else "关闭串口" if opened else "打开串口")
         set_role(self._btn_open, "danger" if opened else "primary")
         for widget in (
-            self.port_combo, self.baud_combo, self._bytesize, self._parity, self._stopbits, self._flow,
+            self.port_combo, self.baud_combo, self._bytesize, self._parity, self._stopbits, self._flow, self._refresh,
         ):
-            widget.setEnabled(not opened)
+            widget.setEnabled(not (opened or connecting))
+        self.chk_rts.setEnabled(not connecting)
+        self.chk_dtr.setEnabled(not connecting)
 
     def fill_ports(self, ports: list[tuple[str, str]], keep: str) -> None:
         self.port_combo.clear()
